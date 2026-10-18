@@ -80,11 +80,12 @@ public class OneToOneMetadataResolver {
 		AbstractEntity<TRGT, TRGTID, TRGTTABLE> targetEntity = targetEntitySource.getEntity();
 		if (oneToOne.isRelationOwnedByTarget()) {
 			// target owns the relation
-			// we don't create foreign key for table-per-class because source columns should reference different tables (the on per entity) which databases do not allow
-			boolean canCreateForeignKey = !source.isTablePerClass();
-			if (canCreateForeignKey) {
-				OneToOneOwnedByTargetHelper<SRC, TRGT, SRCID, TRGTID, SRCTABLE, TRGTTABLE> helper = new OneToOneOwnedByTargetHelper<>();
-				KeyMapping<TRGTTABLE, SRCTABLE, SRCID> foreignKey;
+			OneToOneOwnedByTargetHelper<SRC, TRGT, SRCID, TRGTID, SRCTABLE, TRGTTABLE> helper = new OneToOneOwnedByTargetHelper<>();
+			KeyMapping<TRGTTABLE, SRCTABLE, SRCID> foreignKey;
+			if (source.isTablePerClass()) {
+				// we don't create the foreign key targeting a table-per-class because target columns should reference different tables (one per sub-entity) which databases do not allow
+				foreignKey = helper.createKeyMappingColumns(oneToOne, source.getTable().getPrimaryKey(), targetEntity.getTable(), namingConfiguration.getJoinColumnNamingStrategy());
+			} else {
 				if (targetEntity.isTablePerClass()) {
 					// the foreign key is created from the source table, but, actually, it's not a real foreign key.
 					// Indeed, the source table is a table-per-class template one and doesn't exist in the database schema.
@@ -108,8 +109,8 @@ public class OneToOneMetadataResolver {
 						helper.addUniqueConstraint(foreignKey, namingConfiguration.getUniqueConstraintNamingStrategy(), oneToOne.getReverseAccessor().getAccessor());
 					}
 				}
-				tablesJoin = new DirectRelationJoin<>(foreignKey.getReferencedKey(), foreignKey);
-			} // else: creating foreign key is not possible, nothing special to do
+			}
+			tablesJoin = new DirectRelationJoin<>(foreignKey.getReferencedKey(), foreignKey);
 			
 			relationFixer = determineRelationFixer(oneToOne);
 		} else {
