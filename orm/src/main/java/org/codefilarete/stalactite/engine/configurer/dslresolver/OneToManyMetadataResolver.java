@@ -53,6 +53,7 @@ import static org.codefilarete.tool.collection.Iterables.first;
 
 public class OneToManyMetadataResolver {
 	
+	private static final Mutator<?, ?> NOOP_REVERSE_SETTER = (o, i) -> {};
 	private final Dialect dialect;
 	private final ConnectionConfiguration connectionConfiguration;
 	
@@ -92,7 +93,6 @@ public class OneToManyMetadataResolver {
 		EntitySource<TRGT, TRGTID> targetEntitySource = buildTargetEntity(oneToMany);
 		NamingConfiguration namingConfiguration = first(targetEntitySource.getResolvedConfigurations()).getNamingConfiguration();
 		
-		PropertyMutator<TRGT, SRC> reverseAccessPoint = oneToMany.giveReverseSetter();
 		RelationJoin tablesJoin = null;
 		BeanRelationFixer<SRC, TRGT> relationFixer;
 		AbstractEntity<TRGT, TRGTID, TRGTTABLE> targetEntity = targetEntitySource.getEntity();
@@ -111,6 +111,7 @@ public class OneToManyMetadataResolver {
 				oneToMany.getTargetMappingConfiguration().getEntityType());
 		
 		Column<TRGTTABLE, Integer> indexingColumn = null;
+		PropertyMutator<TRGT, SRC> reverseAccessPoint = oneToMany.giveReverseSetter();
 		if (oneToMany.isRelationOwnedByTarget()) {
 			// target owns the relation
 			// we don't create foreign key for table-per-class because source columns should reference different tables (the on per entity) which databases do not allow
@@ -132,22 +133,7 @@ public class OneToManyMetadataResolver {
 				}
 				tablesJoin = new DirectRelationJoin<>(foreignKey.getReferencedKey(), foreignKey);
 			} // else: creating foreign key is not possible, nothing special to do
-			
-			Mutator<TRGT, SRC> NOOP_REVERSE_SETTER = (o, i) -> {};
-			relationFixer = BeanRelationFixer.of(oneToMany.getCollectionAccessor(), collectionFactory, Objects.preventNull(oneToMany.getReverseLink(), NOOP_REVERSE_SETTER));
-			
-			if (oneToMany.isOrdered()) {
-				indexingColumn = oneToMany.getIndexingColumn();
-				if (indexingColumn == null) {
-					
-					String indexingColumnName = nullable(oneToMany.getIndexingColumnName()).getOr(() -> namingConfiguration.getIndexColumnNamingStrategy().giveName(accessorDefinitionForTableNaming));
-					Class indexColumnType = oneToMany.getRelationMode() == CascadeOptions.RelationMode.ALL_ORPHAN_REMOVAL
-							? int.class
-							: Integer.class;	// column must be nullable since row won't be deleted through orphan removal but only "detached" from parent row
-					indexingColumn = targetEntity.addColumn(indexingColumnName, indexColumnType);
-				}
-			}
-			
+			relationFixer = BeanRelationFixer.of(oneToMany.getCollectionAccessor(), collectionFactory, Objects.preventNull(reverseAccessPoint, (Mutator<TRGT, SRC>) NOOP_REVERSE_SETTER));
 		} else {
 			// an association table is necessary to link source and target entities
 			// we don't create foreign key for table-per-class because source columns should reference different tables (the on per entity) which databases do not allow
@@ -159,20 +145,19 @@ public class OneToManyMetadataResolver {
 					namingConfiguration.getAssociationTableNamingStrategy(),
 					namingConfiguration.getForeignKeyNamingStrategy(),
 					namingConfiguration.getIndexColumnNamingStrategy());
-			
-			Mutator<TRGT, SRC> NOOP_REVERSE_SETTER = (o, i) -> {};
-			relationFixer = BeanRelationFixer.of(oneToMany.getCollectionAccessor(), collectionFactory, Objects.preventNull(oneToMany.getReverseLink(), NOOP_REVERSE_SETTER));
-			
-			if (oneToMany.isOrdered()) {
-				indexingColumn = oneToMany.getIndexingColumn();
-				if (indexingColumn == null) {
-					
-					String indexingColumnName = nullable(oneToMany.getIndexingColumnName()).getOr(() -> namingConfiguration.getIndexColumnNamingStrategy().giveName(accessorDefinitionForTableNaming));
-					Class indexColumnType = oneToMany.getRelationMode() == CascadeOptions.RelationMode.ALL_ORPHAN_REMOVAL
-							? int.class
-							: Integer.class;	// column must be nullable since row won't be deleted through orphan removal but only "detached" from parent row
-					indexingColumn = targetEntity.addColumn(indexingColumnName, indexColumnType);
-				}
+			reverseAccessPoint = oneToMany.getReverseLink();
+			relationFixer = BeanRelationFixer.of(oneToMany.getCollectionAccessor(), collectionFactory, Objects.preventNull(reverseAccessPoint, (Mutator<TRGT, SRC>) NOOP_REVERSE_SETTER));
+		}
+		
+		if (oneToMany.isOrdered()) {
+			indexingColumn = oneToMany.getIndexingColumn();
+			if (indexingColumn == null) {
+				
+				String indexingColumnName = nullable(oneToMany.getIndexingColumnName()).getOr(() -> namingConfiguration.getIndexColumnNamingStrategy().giveName(accessorDefinitionForTableNaming));
+				Class<Integer> indexColumnType = oneToMany.getRelationMode() == CascadeOptions.RelationMode.ALL_ORPHAN_REMOVAL
+						? int.class
+						: Integer.class;	// column must be nullable since row won't be deleted through orphan removal but only "detached" from parent row
+				indexingColumn = targetEntity.addColumn(indexingColumnName, indexColumnType);
 			}
 		}
 		

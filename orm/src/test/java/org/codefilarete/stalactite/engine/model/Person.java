@@ -133,6 +133,15 @@ public class Person implements Identified<Long> {
 		this.vehicles = (Set<AbstractVehicle>) vehicles;
 	}
 	
+	/**
+	 * Same as {@link #setVehicles(Set)} but also set the owner of each vehicle to this person
+	 * @param vehicles vehicles to give to this person
+	 */
+	public void takeVehicles(Set<? extends AbstractVehicle> vehicles) {
+		this.vehicles = (Set<AbstractVehicle>) vehicles;
+		vehicles.forEach(vehicle -> vehicle.setOwner(this));
+	}
+	
 	public Set<String> getNicknames() {
 		return nicknames;
 	}

@@ -510,9 +510,9 @@ class JoinTablePolymorphismWriterTest {
 		FluentEntityMappingBuilder<Person, Identifier<Long>> personBuilder = entityBuilder(Person.class, LONG_TYPE)
 				.mapKey(Person::getId, ALREADY_ASSIGNED)
 				.mapOneToMany(Person::getVehicles, vehicleConfiguration)
-				.cascading(ALL_ORPHAN_REMOVAL)
-				.mappedBy(AbstractVehicle::getOwner)
-				.initializeWith(() -> new TreeSet<>(vehicleComparator))	// only for test stability
+					.cascading(ALL_ORPHAN_REMOVAL)
+					.mappedBy(AbstractVehicle::getOwner)
+					.initializeWith(() -> new TreeSet<>(vehicleComparator))	// only for test stability
 				.mapSuperClass(timestampedPersistentBeanMapping);
 		
 		AggregateResolver testInstance = new AggregateResolver(persistenceContext);
@@ -531,7 +531,7 @@ class JoinTablePolymorphismWriterTest {
 		Car car = new Car(42L);
 		car.setColor(new Color(42));
 		Truck truck = new Truck(17L);
-		person.setVehicles(Arrays.asTreeSet(vehicleComparator, car, truck));
+		person.takeVehicles(Arrays.asTreeSet(vehicleComparator, car, truck));
 		
 		personPersister.insert(person);
 		Person loadedPerson = personPersister.select(person.getId());
@@ -590,7 +590,7 @@ class JoinTablePolymorphismWriterTest {
 		
 		// setting new one-to-one relation
 		Truck lonelyTruck = new Truck(666L);
-		person.setVehicles(Arrays.asTreeSet(vehicleComparator, lonelyTruck));
+		person.takeVehicles(Arrays.asTreeSet(vehicleComparator, lonelyTruck));
 		personPersister.update(person, loadedPerson, true);
 		
 		loadedPerson = personPersister.select(person.getId());

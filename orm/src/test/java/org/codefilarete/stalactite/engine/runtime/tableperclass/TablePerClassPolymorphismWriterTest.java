@@ -530,7 +530,7 @@ class TablePerClassPolymorphismWriterTest {
 		Car car = new Car(42L);
 		car.setColor(new Color(42));
 		Truck truck = new Truck(17L);
-		person.setVehicles(Arrays.asTreeSet(vehicleComparator, car, truck));
+		person.takeVehicles(Arrays.asTreeSet(vehicleComparator, car, truck));
 		
 		personPersister.insert(person);
 		Person loadedPerson = personPersister.select(person.getId());
@@ -589,7 +589,7 @@ class TablePerClassPolymorphismWriterTest {
 		
 		// setting new one-to-one relation
 		Truck lonelyTruck = new Truck(666L);
-		person.setVehicles(Arrays.asTreeSet(vehicleComparator, lonelyTruck));
+		person.takeVehicles(Arrays.asTreeSet(vehicleComparator, lonelyTruck));
 		personPersister.update(person, loadedPerson, true);
 		
 		loadedPerson = personPersister.select(person.getId());

@@ -230,9 +230,7 @@ public class TablePerClassAppender {
 								 BiFunction<Function<ColumnedRow, TRGTID>, Set<? extends Selectable<?>>, EntityMerger<SRC>> relationIdsHolderFactory,
 								 KeyMapping<LEFTTABLE, RIGHTTABLE, JOINID> join) {
 		
-		Collection<ConfiguredEntityReader<SUBTRGT, TRGTID, ?>> subPersisters = targetReader.getSubEntitiesPersisters().values();
-		
-		TablePerClassUnion<SUBTRGT, TRGTID> union = buildUnionForIdentifierRead(subPersisters, targetReader.getMapping().getSelectableColumns());
+		TablePerClassUnion<SUBTRGT, TRGTID> union = targetReader.getTablePerClassUnion();
 		PseudoTable pseudoTable = union.asPseudoTable(targetReader.getClassToPersist().getSimpleName());
 		Map<String, PseudoColumn<?>> unionColumnsPerName = pseudoTable.mapColumnsOnName();
 		IdentifierAssembler<TRGTID, RIGHTTABLE> targetIdentifierAssembler = targetReader.getMapping().getIdMapping().getIdentifierAssembler();

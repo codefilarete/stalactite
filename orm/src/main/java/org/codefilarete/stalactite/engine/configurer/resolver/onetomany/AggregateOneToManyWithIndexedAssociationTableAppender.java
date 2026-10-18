@@ -4,7 +4,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 
 import org.codefilarete.reflection.ReadWritePropertyAccessPoint;
@@ -27,13 +26,11 @@ import org.codefilarete.stalactite.engine.runtime.IndexedAssociationRecord;
 import org.codefilarete.stalactite.engine.runtime.IndexedAssociationTable;
 import org.codefilarete.stalactite.engine.runtime.load.EntityInflater.EntityMappingAdapter;
 import org.codefilarete.stalactite.engine.runtime.load.EntityJoinTree;
-import org.codefilarete.stalactite.engine.runtime.load.EntityMerger;
 import org.codefilarete.stalactite.engine.runtime.load.EntityTreeInflater;
 import org.codefilarete.stalactite.engine.runtime.load.JoinNode;
 import org.codefilarete.stalactite.engine.runtime.onetomany.IndexedAssociationTableManyRelationDescriptor.InMemoryRelationHolder;
 import org.codefilarete.stalactite.query.api.Fromable;
 import org.codefilarete.stalactite.query.api.QualifiedSelectable;
-import org.codefilarete.stalactite.query.api.Selectable;
 import org.codefilarete.stalactite.sql.ConnectionProvider;
 import org.codefilarete.stalactite.sql.Dialect;
 import org.codefilarete.stalactite.sql.ddl.structure.Column;
@@ -230,12 +227,9 @@ public class AggregateOneToManyWithIndexedAssociationTableAppender {
 		// the target entity is joined onto the loader's tree so that association records and target entities are
 		// loaded by one and only one query. Entities are gathered in memory to be sewn onto their owner afterward,
 		// since the owner is not part of that query.
+		ThreadLocalIndexedRelationStorage<SRC, TRGTID> current2PhasesLoadContext = new ThreadLocalIndexedRelationStorage<>();
 		if (relation.getTargetEntity() instanceof PolymorphicEntity) {
-			PolymorphicSkeletonAppender polymorphicSkeletonAppender = new PolymorphicSkeletonAppender();
-			ThreadLocalIndexedRelationStorage<SRC, TRGTID> current2PhasesLoadContext = new ThreadLocalIndexedRelationStorage<>();
-			
 			EntityPolymorphism<TRGT, Object> polymorphism = ((PolymorphicEntity<TRGT, Object, RIGHTTABLE>) relation.getTargetEntity()).getPolymorphism();
-			
 			String associationTableJoinName = aggregateTree.addPassiveJoin(
 					mountPoint,
 					join.getLeftKey(),
@@ -245,33 +239,19 @@ public class AggregateOneToManyWithIndexedAssociationTableAppender {
 					null);
 			
 			JoinNode<?, ?> associationJoinNode = aggregateTree.getJoin(associationTableJoinName);
-			
 			polymorphicSkeletonAppender.appendForSeparateLoad(
 					aggregateTree,
 					polymorphism,
 					targetReader,
 					associationTableJoinName,
-					new BiFunction<Function<ColumnedRow, TRGTID>, Set<? extends Selectable<?>>, EntityMerger<SRC>>() {
-						@Override
-						public EntityMerger<SRC> apply(Function<ColumnedRow, TRGTID> columnedRowTRGTIDFunction, Set<? extends Selectable<?>> selectables) {
-							return new FirstPhaseIndexedManyRelationLoader<>(columnedRowTRGTIDFunction,
-									selectables,
-									current2PhasesLoadContext,
-									row -> EntityTreeInflater.currentContext()
-											.getDecoder(associationJoinNode)
-											.get(associationTable.getIndexColumn()));
-						}
-					},
+					(trgtIdRowReader, selectables) -> new FirstPhaseIndexedManyRelationLoader<>(trgtIdRowReader,
+							selectables,
+							current2PhasesLoadContext,
+							row -> EntityTreeInflater.currentContext()
+									.getDecoder(associationJoinNode)
+									.get(associationTable.getIndexColumn())),
 					new KeyMapping<>(join.getRightAssociationKey(), join.getRightKey()));
-			
-			sourceReader.addSelectListener(new SecondPhaseIndexedManyRelationSelectListener<>(
-					current2PhasesLoadContext,
-					targetReader.getMapping()::getId,
-					targetReader,
-					relation.getRelationFixer()::apply
-			));
 		} else {
-			ThreadLocalIndexedRelationStorage<SRC, TRGTID> current2PhasesLoadContext = new ThreadLocalIndexedRelationStorage<>();
 			Function<ColumnedRow, TRGTID> associationTableRecordAssembler = row -> {
 				AssociationRecord associationRecord = associationRecordMapping.getIdMapping().getIdentifierAssembler().assemble(row);
 				return associationRecord == null ? null : (TRGTID) associationRecord.getRight();
@@ -288,15 +268,14 @@ public class AggregateOneToManyWithIndexedAssociationTableAppender {
 					join.getLeftKey(),
 					join.getLeftAssociationKey(),
 					OUTER);
-			
-			// adding second phase loader
-			sourceReader.addSelectListener(new SecondPhaseIndexedManyRelationSelectListener<>(
-					current2PhasesLoadContext,
-					targetReader.getMapping()::getId,
-					targetReader,
-					relation.getRelationFixer()::apply
-			));
 		}
+		// adding second phase loader
+		sourceReader.addSelectListener(new SecondPhaseIndexedManyRelationSelectListener<>(
+				current2PhasesLoadContext,
+				targetReader.getMapping()::getId,
+				targetReader,
+				relation.getRelationFixer()::apply
+		));
 		
 		// Note that because the relation is loaded separately, next joins should be appended to the loader's join tree,
 		// not the given as argument one, so that the target entity relations are loaded by the second-phase query too
