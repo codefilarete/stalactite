@@ -55,7 +55,6 @@ public class AggregateOneToManyWithMappedAssociationAppender {
 		if (relation.isFetchedSeparately()) {
 			result = appendWithSeparateFetch(relation, sourceReader, targetReader, mountPoint, aggregateTree, join);
 		} else {
-			
 			if (relation.getTargetEntity() instanceof PolymorphicEntity) {
 				EntityPolymorphism<TRGT, TRGTID> polymorphism = ((PolymorphicEntity<TRGT, TRGTID, RIGHTTABLE>) relation.getTargetEntity()).getPolymorphism();
 				

@@ -51,7 +51,7 @@ public class PolymorphicSkeletonResolver {
 			polymorphismResolver = new TablePerClassResolver(skeletonAggregateResolver, persistenceContext.getDialect(), persistenceContext.getConnectionConfiguration());
 			readerBuilder = (templateReader, subReaders) -> {
 				// we create a union of the sub-entities tables
-				// The union should also contain the join columns for eventual further relation joins. Caution : a first approach was
+				// The union should also contain the join columns or index column for eventual further relation joins. Caution : a first approach was
 				// to use the templateReader.getMapping().getSelectableColumns() but it does not contain the join columns which is
 				// normal because relations are maintained by ShadowColumnValueProvider, as for many other relations. But, overall,
 				// the getMapping().getSelectableColumns() returns the columns of a Union instance created by the

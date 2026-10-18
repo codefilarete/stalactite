@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
+import javax.annotation.Nullable;
 
 import org.codefilarete.reflection.Accessor;
 import org.codefilarete.reflection.Mutator;
@@ -27,6 +28,8 @@ import org.codefilarete.tool.function.TriConsumer;
 @FunctionalInterface
 public interface BeanRelationFixer<E, I> {
 	
+	BeanRelationFixer<?, ?> NOOP = (a, b) -> { };
+	
 	/**
 	 * Main method that fills the relation
 	 * 
@@ -35,6 +38,10 @@ public interface BeanRelationFixer<E, I> {
 	 */
 	void apply(E target, I input);
 	
+	static <E, I> BeanRelationFixer<E, I> noop() {
+		return (BeanRelationFixer<E, I>) NOOP;
+	}
+	
 	/**
 	 * Shortcut to create a {@link BeanRelationFixer} for a one-to-one relation.
 	 * 
@@ -42,7 +49,7 @@ public interface BeanRelationFixer<E, I> {
 	 * @return a {@link BeanRelationFixer} mapped to {@link BiConsumer#accept(Object, Object)}
 	 */
 	static <E, I> BeanRelationFixer<E, I> of(Mutator<E, I> setter) {
-		return of(setter, (a, b) -> { /* no bi-directional relation, nothing to do */ });
+		return of(setter, null);
 	}
 	
 	/**
@@ -52,12 +59,23 @@ public interface BeanRelationFixer<E, I> {
 	 * @param reverseSetter the setter for the other side of the relation   
 	 * @return a {@link BeanRelationFixer} mapped to {@link BiConsumer#accept(Object, Object)}
 	 */
-	static <E, I> BeanRelationFixer<E, I> of(Mutator<E, I> setter, Mutator<I, E> reverseSetter) {
+	static <E, I> BeanRelationFixer<E, I> of(Mutator<E, I> setter, @Nullable Mutator<I, E> reverseSetter) {
 		return (s, i) -> {
 			setter.set(s, i);
 			// bidirectional assignment
-			reverseSetter.set(i, s);
+			if (reverseSetter != null) {
+				reverseSetter.set(i, s);
+			}
 		};
+	}
+	
+	static <E, I> BeanRelationFixer<E, I> ofReverseSetter(@Nullable Mutator<I, E> reverseSetter) {
+		if (reverseSetter == null) {
+			/* no bi-directional relation, nothing to do */
+			return noop();
+		} else {
+			return (a, b) -> reverseSetter.set(b, a);
+		}
 	}
 	
 	/**

@@ -162,6 +162,12 @@ public class TablePerClassPolymorphismWriter<C, I, T extends Table<T>, SUBENTITY
 					private final Set<Column<SUBENTITYTABLE, ?>> values = new HashSet<>(projectedColumnMap.values());
 					
 					@Override
+					public boolean accept(D entity) {
+						// forwarding the decision to the given provider
+						return provider.accept(entity);
+					}
+					
+					@Override
 					public Set<Column<SUBENTITYTABLE, ?>> getColumns() {
 						return values;
 					}

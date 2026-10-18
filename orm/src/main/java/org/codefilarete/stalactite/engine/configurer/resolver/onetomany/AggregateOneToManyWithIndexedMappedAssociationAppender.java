@@ -6,8 +6,12 @@ import java.util.Set;
 import java.util.function.Function;
 
 import org.codefilarete.stalactite.engine.configurer.model.DirectRelationJoin;
+import org.codefilarete.stalactite.engine.configurer.model.EntityPolymorphism;
+import org.codefilarete.stalactite.engine.configurer.model.PolymorphicEntity;
 import org.codefilarete.stalactite.engine.configurer.model.ResolvedOneToManyRelation;
 import org.codefilarete.stalactite.engine.configurer.resolver.AggregateResolver.GraftPoint;
+import org.codefilarete.stalactite.engine.configurer.resolver.polymorphism.GraftableRelation;
+import org.codefilarete.stalactite.engine.configurer.resolver.polymorphism.PolymorphicSkeletonAppender;
 import org.codefilarete.stalactite.engine.configurer.resolver.separatefetch.FirstPhaseIndexedManyRelationLoader;
 import org.codefilarete.stalactite.engine.configurer.resolver.separatefetch.SecondPhaseIndexedManyRelationSelectListener;
 import org.codefilarete.stalactite.engine.configurer.resolver.separatefetch.ThreadLocalIndexedRelationStorage;
@@ -29,8 +33,11 @@ import org.codefilarete.tool.collection.KeepOrderSet;
 
 import static org.codefilarete.stalactite.engine.runtime.load.EntityJoinTree.JoinType.OUTER;
 import static org.codefilarete.stalactite.engine.runtime.load.EntityJoinTree.ROOT_JOIN_NAME;
+import static org.codefilarete.stalactite.sql.result.BeanRelationFixer.ofReverseSetter;
 
 public class AggregateOneToManyWithIndexedMappedAssociationAppender {
+	
+	private final PolymorphicSkeletonAppender polymorphicSkeletonAppender = new PolymorphicSkeletonAppender();
 	
 	public <SRC, SRCID, TRGT, TRGTID, S extends Collection<TRGT>, LEFTTABLE extends Table<LEFTTABLE>, RIGHTTABLE extends Table<RIGHTTABLE>>
 	GraftPoint append(ResolvedOneToManyRelation<SRC, TRGT, S, SRCID, TRGTID, LEFTTABLE, RIGHTTABLE> relation,
@@ -90,19 +97,36 @@ public class AggregateOneToManyWithIndexedMappedAssociationAppender {
 				}
 			});
 			
-			String manyJoinName = aggregateTree.addRelationJoin(
-					mountPoint,
-					new EntityMappingAdapter<>(targetPersisterMapping),
-					relation.getAccessor(),
-					join.getLeftKey(),
-					join.getRightKey(),
-					null,
-					OUTER,
-					inMemoryRelationFixer,
-					columnsToSelect,
-					duplicateIdentifierProvider);
-			
-			JoinNode<TRGT, Fromable> manyJoinNode = (JoinNode<TRGT, Fromable>) aggregateTree.getJoin(manyJoinName);
+			if (relation.getTargetEntity() instanceof PolymorphicEntity) {
+				EntityPolymorphism<TRGT, TRGTID> polymorphism = ((PolymorphicEntity<TRGT, TRGTID, RIGHTTABLE>) relation.getTargetEntity()).getPolymorphism();
+				
+				GraftableRelation<SRC, TRGT, TRGTID, LEFTTABLE, RIGHTTABLE, SRCID> graftableRelation = new GraftableRelation<>(
+						join.getLeftKey(),
+						join.getRightKey(),
+						relation.getAccessor(),
+						ofReverseSetter(relation.getMappedByAccessor()),	// we only manage the reverse setter because the indexation is handled by the InMemoryRelationHolder
+						relation.getTargetEntity());
+				result = polymorphicSkeletonAppender.append(
+						aggregateTree,
+						polymorphism,
+						targetReader,
+						graftableRelation,
+						mountPoint);
+			} else {
+				String manyJoinName = aggregateTree.addRelationJoin(
+						mountPoint,
+						new EntityMappingAdapter<>(targetPersisterMapping),
+						relation.getAccessor(),
+						join.getLeftKey(),
+						join.getRightKey(),
+						null,
+						OUTER,
+						ofReverseSetter(relation.getMappedByAccessor()),	// we only manage the reverse setter because the indexation is handled by the InMemoryRelationHolder
+						columnsToSelect,
+						duplicateIdentifierProvider);
+				result = new GraftPoint(relation.getTargetEntity(), targetReader, manyJoinName, aggregateTree);
+			}
+			JoinNode<TRGT, Fromable> manyJoinNode = (JoinNode<TRGT, Fromable>) aggregateTree.getJoin(result.getParentJoinPoint());
 			JoinNode<SRC, Fromable> sourceJoinNode = (JoinNode<SRC, Fromable>) aggregateTree.getJoin(mountPoint);
 			manyJoinNode.setConsumptionListener((trgt, columnValueProvider) -> {
 				ColumnedRow sourceRowDecoder = EntityTreeInflater.currentContext().getDecoder(sourceJoinNode);
@@ -110,8 +134,6 @@ public class AggregateOneToManyWithIndexedMappedAssociationAppender {
 				Integer index = columnValueProvider.get(indexingColumn);
 				inMemoryRelationFixer.addIndex(sourceId, trgt, index);
 			});
-			
-			result = new GraftPoint(relation.getTargetEntity(), targetReader, manyJoinName, aggregateTree);
 		}
 		return result;
 	}

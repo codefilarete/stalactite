@@ -39,12 +39,12 @@ import org.codefilarete.stalactite.sql.Dialect;
 import org.codefilarete.stalactite.sql.ddl.structure.Column;
 import org.codefilarete.stalactite.sql.ddl.structure.KeyMapping;
 import org.codefilarete.stalactite.sql.ddl.structure.Table;
-import org.codefilarete.stalactite.sql.result.BeanRelationFixer;
 import org.codefilarete.stalactite.sql.result.ColumnedRow;
 import org.codefilarete.tool.function.Hanger.Holder;
 
 import static org.codefilarete.stalactite.engine.runtime.load.EntityJoinTree.JoinType.OUTER;
 import static org.codefilarete.stalactite.engine.runtime.load.EntityJoinTree.ROOT_JOIN_NAME;
+import static org.codefilarete.stalactite.sql.result.BeanRelationFixer.ofReverseSetter;
 
 /**
  * Wires an ordered one-to-many relation owned by an indexed association table onto the aggregate's
@@ -147,7 +147,7 @@ public class AggregateOneToManyWithIndexedAssociationTableAppender {
 								join.getRightAssociationKey(),
 								join.getRightKey(),
 								collectionAccessPoint,
-								(BeanRelationFixer<Object, TRGT>) inMemoryRelationFixer,
+								ofReverseSetter(relation.getMappedByAccessor()),	// we only manage the reverse setter because the indexation is handled by the InMemoryRelationHolder,
 								relation.getTargetEntity());
 				
 				GraftPoint graftPoint = polymorphicSkeletonAppender.append(
@@ -167,7 +167,7 @@ public class AggregateOneToManyWithIndexedAssociationTableAppender {
 						join.getRightKey(),
 						null,
 						OUTER,
-						inMemoryRelationFixer,
+						ofReverseSetter(relation.getMappedByAccessor()),	// we only manage the reverse setter because the indexation is handled by the InMemoryRelationHolder
 						Collections.emptySet(),
 						duplicateIdentifierProvider);
 			}

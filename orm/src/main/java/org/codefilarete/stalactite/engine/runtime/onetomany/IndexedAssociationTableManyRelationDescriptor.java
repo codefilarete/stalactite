@@ -11,9 +11,6 @@ import javax.annotation.Nullable;
 
 import org.codefilarete.reflection.PropertyMutator;
 import org.codefilarete.reflection.ReadWritePropertyAccessPoint;
-import org.codefilarete.stalactite.sql.result.BeanRelationFixer;
-
-import static org.codefilarete.tool.bean.Objects.preventNull;
 
 /**
  * Container to store information of an indexed *-to-many with association table relation (by a column on the association table)
@@ -21,6 +18,8 @@ import static org.codefilarete.tool.bean.Objects.preventNull;
  * @author Guillaume Mary
  */
 public class IndexedAssociationTableManyRelationDescriptor<SRC, TRGT, S extends Collection<TRGT>, SRCID> extends ManyRelationDescriptor<SRC, TRGT, S> {
+	
+	private final InMemoryRelationHolder<SRC, SRCID, TRGT, S> inMemoryRelationHolder;
 	
 	/**
 	 * @param collectionAccessPoint collection accessor
@@ -34,12 +33,12 @@ public class IndexedAssociationTableManyRelationDescriptor<SRC, TRGT, S extends 
 														 boolean maintainAssociationOnly,
 														 boolean orphanRemoval) {
 		super(collectionAccessPoint, collectionFactory, reverseSetter, maintainAssociationOnly, orphanRemoval);
-		super.relationFixer = new InMemoryRelationHolder<>(idProvider, this);
+		super.relationFixer = reverseSetter == null ? (x, y) -> {} : (source, target) -> { reverseSetter.set(target, source);};
+		this.inMemoryRelationHolder = new InMemoryRelationHolder<>(idProvider, this);
 	}
 	
-	@Override
-	public InMemoryRelationHolder<SRC, SRCID, TRGT, S> getRelationFixer() {
-		return (InMemoryRelationHolder) super.getRelationFixer();
+	public InMemoryRelationHolder<SRC, SRCID, TRGT, S> getInMemoryRelationHolder() {
+		return inMemoryRelationHolder;
 	}
 	
 	/**
@@ -53,7 +52,7 @@ public class IndexedAssociationTableManyRelationDescriptor<SRC, TRGT, S extends 
 	 * @see #applySort(Set)
 	 * @author Guillaume Mary
 	 */
-	public static class InMemoryRelationHolder<SRC, SRCID, TRGT, S extends Collection<TRGT>> implements BeanRelationFixer<SRC, TRGT> {
+	public static class InMemoryRelationHolder<SRC, SRCID, TRGT, S extends Collection<TRGT>> {
 		
 		private class CollectionOrderStorage {
 			
@@ -79,8 +78,6 @@ public class IndexedAssociationTableManyRelationDescriptor<SRC, TRGT, S extends 
 		
 		private final Supplier<S> collectionFactory;
 		
-		private final PropertyMutator<TRGT, SRC> reverseSetter;
-		
 		public InMemoryRelationHolder(Function<SRC, SRCID> idProvider, IndexedAssociationTableManyRelationDescriptor<SRC, TRGT, S, SRCID> manyRelationDescriptor) {
 			this(idProvider, manyRelationDescriptor.getCollectionAccessPoint(), manyRelationDescriptor.getCollectionFactory(), manyRelationDescriptor.getReverseSetter());
 		}
@@ -92,19 +89,11 @@ public class IndexedAssociationTableManyRelationDescriptor<SRC, TRGT, S extends 
 			this.idProvider = idProvider;
 			this.collectionAccessPoint = collectionAccessPoint;
 			this.collectionFactory = collectionFactory;
-			this.reverseSetter = (PropertyMutator<TRGT, SRC>) preventNull(reverseSetter, NOOP_REVERSE_SETTER);;
 		}
 		
 		public void addIndex(SRCID leftEntityId, TRGT trgt, int index) {
-			currentSelectedIndexes.get().get(leftEntityId).targetPerIndex.put(index, trgt);
-		}
-		
-		@Override
-		public void apply(SRC source, TRGT input) {
-			// we store the relation in memory without setting it onto source entity because we need to sort it later
-			currentSelectedIndexes.get().computeIfAbsent(idProvider.apply(source), srcid -> new CollectionOrderStorage());
-			// bidirectional assignment
-			reverseSetter.set(input, source);
+			currentSelectedIndexes.get().computeIfAbsent(leftEntityId, srcid -> new CollectionOrderStorage())
+					.targetPerIndex.put(index, trgt);
 		}
 		
 		public void init() {

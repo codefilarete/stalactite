@@ -71,7 +71,7 @@ public class TablePerClassPolymorphicRelationJoinNode<C, T1 extends Table<T1>, J
 													Set<? extends QualifiedSelectable<?, ?>> columnsToSelect,
 													@Nullable String tableAlias,
 													EntityInflater<C, I> entityInflater,
-													BeanRelationFixer<Object, C> beanRelationFixer,
+													BeanRelationFixer<?, C> beanRelationFixer,
 													PseudoColumn<Integer> discriminatorColumn) {
 		super(parent, propertyAccessor, leftJoinColumn, (Key) rightJoinColumn, joinType, columnsToSelect, tableAlias, entityInflater, beanRelationFixer, null,
 				collectColumnClones(rightJoinColumn, columnsToSelect));

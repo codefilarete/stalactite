@@ -119,14 +119,18 @@ public class OneToManyResolverTest {
 				.mapKey(City::getId, ALREADY_ASSIGNED)
 				.map(City::getName)
 				.mapOneToOne(City::getState, stateConfiguration)
-				.mapOneToMany(City::getPersons, personMappingBuilder).initializeWith(HashSet::new);
+				.mapOneToMany(City::getPersons, personMappingBuilder)
+					.initializeWith(HashSet::new);
 		
 		FluentEntityMappingBuilder<Country, Identifier<Long>> countryPersisterBuilder = FluentMappings.entityBuilder(Country.class, LONG_TYPE)
 				.mapKey(Country::getId, StatefulIdentifierAlreadyAssignedIdentifierPolicy.ALREADY_ASSIGNED)
 				.map(Country::getName)
 				.map(Country::getDescription)
-				.mapOneToMany(Country::getCities, cityMappingBuilder).mappedBy(City::setCountry).cascading(ALL)
-				.mapOneToMany(Country::getStates, stateConfiguration).indexed().initializeWith(KeepOrderSet::new)
+				.mapOneToMany(Country::getCities, cityMappingBuilder)
+					.mappedBy(City::setCountry).cascading(ALL)
+				.mapOneToMany(Country::getStates, stateConfiguration)
+					.indexed()
+					.initializeWith(KeepOrderSet::new)
 				;
 		
 		AggregateResolver testInstance = new AggregateResolver(persistenceContext);
@@ -232,7 +236,9 @@ public class OneToManyResolverTest {
 					.mapKey(Country::getId, ALREADY_ASSIGNED)
 					.map(Country::getName)
 					.map(Country::getDescription)
-					.mapOneToMany(Country::getCities, cityConfiguration).mappedBy(City::setCountry).cascading(CascadeOptions.RelationMode.READ_ONLY);
+					.mapOneToMany(Country::getCities, cityConfiguration)
+						.mappedBy(City::setCountry)
+						.cascading(CascadeOptions.RelationMode.READ_ONLY);
 			
 			AggregateResolver testInstance = new AggregateResolver(persistenceContext);
 			EntityPersister<Country, Identifier<Long>> countryPersister = testInstance.resolve(countryPersisterConfiguration.getConfiguration());
@@ -265,7 +271,8 @@ public class OneToManyResolverTest {
 					.mapKey(Country::getId, ALREADY_ASSIGNED)
 					.map(Country::getName)
 					.mapOneToOne(Country::getPresident, personConfiguration).cascading(ALL)
-					.mapOneToMany(Country::getCities, cityConfiguration).cascading(ALL).mappedBy(City::setCountry);
+					.mapOneToMany(Country::getCities, cityConfiguration).cascading(ALL)
+						.mappedBy(City::setCountry);
 			
 			AggregateResolver testInstance = new AggregateResolver(persistenceContext);
 			EntityPersister<Country, Identifier<Long>> countryPersister = testInstance.resolve(countryPersisterConfiguration.getConfiguration());
@@ -320,8 +327,10 @@ public class OneToManyResolverTest {
 					.mapKey(Country::getId, ALREADY_ASSIGNED)
 					.map(Country::getName)
 					.map(Country::getDescription)
-					.mapOneToMany(Country::getCities, cityConfiguration).mappedBy(City::setCountry).cascading(ALL_ORPHAN_REMOVAL)
-					.mapOneToMany(Country::getStates, stateMappingBuilder).mappedBy(State::setCountry).cascading(ALL);
+					.mapOneToMany(Country::getCities, cityConfiguration)
+						.mappedBy(City::setCountry).cascading(ALL_ORPHAN_REMOVAL)
+					.mapOneToMany(Country::getStates, stateMappingBuilder)
+						.mappedBy(State::setCountry).cascading(ALL);
 			
 			AggregateResolver testInstance = new AggregateResolver(persistenceContext);
 			EntityPersister<Country, Identifier<Long>> countryPersister = testInstance.resolve(countryPersisterConfiguration.getConfiguration());
@@ -393,7 +402,8 @@ public class OneToManyResolverTest {
 			Comparator<Choice> choiceComparator = Comparator.comparing(v -> v.getId().getDelegate());
 			FluentEntityMappingBuilder<Question, Identifier<Long>> questionPersisterConfiguration = entityBuilder(Question.class, LONG_TYPE)
 					.mapKey(Question::getId, ALREADY_ASSIGNED)
-					.mapOneToMany(Question::getChoices, choiceMappingConfiguration).mappedBy(Choice::setQuestion)
+					.mapOneToMany(Question::getChoices, choiceMappingConfiguration)
+						.mappedBy(Choice::setQuestion)
 						.fetchSeparately()
 						.cascading(ALL);
 			
@@ -423,7 +433,8 @@ public class OneToManyResolverTest {
 			
 			FluentEntityMappingBuilder<Question, Identifier<Long>> questionPersisterConfiguration = entityBuilder(Question.class, LONG_TYPE)
 					.mapKey(Question::getId, ALREADY_ASSIGNED)
-					.mapOneToMany(Question::getChoices, choiceMappingConfiguration).mappedBy(Choice::setQuestion)
+					.mapOneToMany(Question::getChoices, choiceMappingConfiguration)
+						.mappedBy(Choice::setQuestion)
 						.indexed()
 					.cascading(ALL);
 			
@@ -442,8 +453,11 @@ public class OneToManyResolverTest {
 			newQuestion.setChoices(list);
 			questionPersister.insert(newQuestion);
 			
-			Question select = questionPersister.select(new PersistedIdentifier<>(1L));
-			assertThat(select.getChoices()).extracting(chain(Choice::getId, StatefulIdentifier::getDelegate)).containsExactlyElementsOf(Iterables.collectToList(list, chain(Choice::getId, StatefulIdentifier::getDelegate)));
+			Question select = questionPersister.select(newQuestion.getId());
+			assertThat(select.getChoices()).extracting(chain(Choice::getQuestion, Question::getId, StatefulIdentifier::getDelegate))
+					.containsOnly(newQuestion.getId().getDelegate());
+			assertThat(select.getChoices()).extracting(chain(Choice::getId, StatefulIdentifier::getDelegate))
+					.containsExactlyElementsOf(Iterables.collectToList(list, chain(Choice::getId, StatefulIdentifier::getDelegate)));
 		}
 		
 		@Test
@@ -454,7 +468,8 @@ public class OneToManyResolverTest {
 			
 			FluentEntityMappingBuilder<Question, Identifier<Long>> questionPersisterConfiguration = entityBuilder(Question.class, LONG_TYPE)
 					.mapKey(Question::getId, ALREADY_ASSIGNED)
-					.mapOneToMany(Question::getChoices, choiceMappingConfiguration).mappedBy(Choice::setQuestion)
+					.mapOneToMany(Question::getChoices, choiceMappingConfiguration)
+						.mappedBy(Choice::setQuestion)
 						.fetchSeparately()
 						.indexed()
 					.cascading(ALL);

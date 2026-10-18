@@ -136,7 +136,11 @@ public class OneToManyRelation<SRC, TRGT, TRGTID, S extends Collection<TRGT>> {
 	
 	@Nullable
 	public PropertyMutator<TRGT, SRC> giveReverseSetter() {
-		return this.mappedByConfiguration.giveReverseSetter();
+		if (this.mappedByConfiguration.isNotEmpty()) {
+			return this.mappedByConfiguration.giveReverseSetter();
+		} else {
+			return reverseLink;
+		}
 	}
 	
 	@Nullable

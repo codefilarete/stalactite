@@ -54,7 +54,12 @@ public class AggregateJoinedManyToManyAppender {
 		if (relation.getTargetEntity() instanceof PolymorphicEntity) {
 			EntityPolymorphism<TRGT, TRGTID> polymorphism = ((PolymorphicEntity<TRGT, TRGTID, RIGHTTABLE>) relation.getTargetEntity()).getPolymorphism();
 			
-			GraftableRelation<SRC, TRGT, TRGTID, ASSOCIATIONTABLE, RIGHTTABLE, TRGTID> graftableRelation = GraftableRelation.forManyToManyRelation(relation);
+			GraftableRelation<SRC, TRGT, TRGTID, ASSOCIATIONTABLE, RIGHTTABLE, TRGTID> graftableRelation = new GraftableRelation<>(
+					join.getRightAssociationKey(),
+					join.getRightKey(),
+					relation.getAccessor(),
+					relation.getRelationFixer(),
+					relation.getTargetEntity());
 			String associationTableJoinName = aggregateTree.addPassiveJoin(
 					mountPoint,
 					join.getLeftKey(),

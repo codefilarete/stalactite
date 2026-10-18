@@ -155,12 +155,12 @@ public class OneToManyWithIndexedAssociationTableEngine<
 		JoinNode<IndexedAssociationRecord, Fromable> associationTableJoinNode = (JoinNode<IndexedAssociationRecord, Fromable>) sourcePersister.getEntityJoinTree().getJoin(associationTableJoinNodeName);
 		join.setConsumptionListener((trgt, columnValueProvider) -> {
 			IndexedAssociationRecord associationRecord = associationRecordProvider.transform(EntityTreeInflater.currentContext().getDecoder(associationTableJoinNode));
-			((InMemoryRelationHolder) manyRelationDescriptor.getRelationFixer()).addIndex(associationRecord.getLeft(), trgt, associationRecord.getIndex());
+			((IndexedAssociationTableManyRelationDescriptor) manyRelationDescriptor).getInMemoryRelationHolder().addIndex(associationRecord.getLeft(), trgt, associationRecord.getIndex());
 		});
 	}
 	
 	private InMemoryRelationHolder<SRC, SRCID, TRGT, S> getRelationFixer() {
-		return getManyRelationDescriptor().getRelationFixer();
+		return getManyRelationDescriptor().getInMemoryRelationHolder();
 	}
 	
 	@Override

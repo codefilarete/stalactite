@@ -51,7 +51,7 @@ public class SingleTablePolymorphicRelationJoinNode<C, T1 extends Table<T1>, T2 
 												  Set<? extends Selectable<?>> columnsToSelect,
 												  @Nullable String tableAlias,
 												  EntityInflater<C, I> entityInflater,
-												  BeanRelationFixer<Object, C> beanRelationFixer,
+												  BeanRelationFixer<?, C> beanRelationFixer,
 												  Column<T2, DTYPE> discriminatorColumn,
 												  Set<ConfiguredEntityReader<? extends C, I, ?>> subPersisters,
 												  SingleTablePolymorphism<C, I, DTYPE, T2> polymorphismPolicy) {

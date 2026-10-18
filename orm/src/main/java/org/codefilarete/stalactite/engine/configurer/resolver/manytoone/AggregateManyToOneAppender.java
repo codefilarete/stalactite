@@ -16,7 +16,6 @@ import org.codefilarete.stalactite.engine.runtime.ConfiguredEntityReader;
 import org.codefilarete.stalactite.engine.runtime.load.EntityInflater.EntityMappingAdapter;
 import org.codefilarete.stalactite.engine.runtime.load.EntityJoinTree;
 import org.codefilarete.stalactite.sql.ddl.structure.Table;
-import org.codefilarete.stalactite.sql.result.BeanRelationFixer;
 
 import static org.codefilarete.stalactite.engine.runtime.load.EntityJoinTree.JoinType.OUTER;
 import static org.codefilarete.stalactite.engine.runtime.load.EntityJoinTree.ROOT_JOIN_NAME;
@@ -61,7 +60,7 @@ public class AggregateManyToOneAppender {
 						relation.getJoin().getLeftKey(),
 						relation.getJoin().getRightKey(),
 						relation.getAccessor(),
-						(BeanRelationFixer<Object, TRGT>) relation.getRelationFixer(),
+						relation.getRelationFixer(),
 						relation.getTargetEntity());
 				result = polymorphicSkeletonAppender.append(
 						aggregateTree,

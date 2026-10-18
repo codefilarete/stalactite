@@ -127,7 +127,7 @@ public class AggregateJoinedIndexedManyToManyAppender {
 					join.getRightAssociationKey(),
 					join.getRightKey(),
 					collectionAccessPoint,
-					(BeanRelationFixer<Object, TRGT>) inMemoryRelationFixer,
+					BeanRelationFixer.noop(),	// no relation fixer for indexed many-to-* relation because it's handled by the InMemoryRelationHolder
 					relation.getTargetEntity());
 			
 			GraftPoint graftPoint = polymorphicSkeletonAppender.append(
@@ -147,7 +147,7 @@ public class AggregateJoinedIndexedManyToManyAppender {
 					join.getRightKey(),
 					null,
 					OUTER,
-					inMemoryRelationFixer,
+					BeanRelationFixer.noop(),	// no relation fixer for indexed many-to-* relation because it's handled by the InMemoryRelationHolder
 					Collections.emptySet(),
 					duplicateIdentifierProvider);
 		}

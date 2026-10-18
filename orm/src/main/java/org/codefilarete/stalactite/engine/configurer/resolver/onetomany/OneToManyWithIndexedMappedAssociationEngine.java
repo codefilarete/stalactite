@@ -4,7 +4,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,8 +12,8 @@ import javax.annotation.Nullable;
 
 import org.codefilarete.reflection.Accessor;
 import org.codefilarete.reflection.Mutator;
-import org.codefilarete.stalactite.engine.EntityWriteExecutor;
 import org.codefilarete.stalactite.engine.EntityReadWriteExecutor;
+import org.codefilarete.stalactite.engine.EntityWriteExecutor;
 import org.codefilarete.stalactite.engine.diff.AbstractDiff;
 import org.codefilarete.stalactite.engine.diff.IndexedDiff;
 import org.codefilarete.stalactite.engine.runtime.CollectionUpdater;
@@ -22,11 +21,9 @@ import org.codefilarete.stalactite.mapping.Mapping.ShadowColumnValueProvider;
 import org.codefilarete.stalactite.sql.ddl.structure.Column;
 import org.codefilarete.stalactite.sql.ddl.structure.Table;
 import org.codefilarete.tool.Duo;
-import org.codefilarete.tool.Reflections;
 import org.codefilarete.tool.ThreadLocals;
 import org.codefilarete.tool.collection.Arrays;
 import org.codefilarete.tool.collection.Iterables;
-import org.codefilarete.tool.trace.MutableInt;
 
 /**
  * @author Guillaume Mary
@@ -58,10 +55,11 @@ public class OneToManyWithIndexedMappedAssociationEngine<SRC, TRGT, SRCID, TRGTI
 	/**
 	 * Adds a "listener" that will amend insertion of the index column filled with its value
 	 */
-	private <TARGETTABLE extends Table<TARGETTABLE>> void addIndexInsertion() {
+	private void addIndexInsertion() {
 		// we declare the indexing column as a silent one, then AfterInsertCollectionCascader will insert it
 		Accessor<SRC, S> collectionGetter = this.manyRelationDescriptor.getCollectionAccessPoint();
-		ShadowColumnValueProvider<TRGT, TARGETTABLE> indexValueProvider = new ShadowColumnValueProvider<TRGT, TARGETTABLE>() {
+		Set<Column<RIGHTTABLE, ?>> indexColumnAsSingleton = Collections.singleton(getManyRelationDescriptor().getIndexingColumn());
+		ShadowColumnValueProvider<TRGT, RIGHTTABLE> indexValueProvider = new ShadowColumnValueProvider<TRGT, RIGHTTABLE>() {
 			@Override
 			public boolean accept(TRGT entity) {
 				// NB: source entity must be taken on relation storage context, not through manyRelationDefinition.getReverseGetter()
@@ -74,7 +72,7 @@ public class OneToManyWithIndexedMappedAssociationEngine<SRC, TRGT, SRCID, TRGTI
 						sourceEntity == null
 								// Case of polymorphic inheritance with an abstract one-to-many relation redefined on each subclass (think to
 								// AbstractQuestion and mapOneToMany(AbstractQuestion::getChoices, ..) declared for single and multiple choice question):
-								// we get several source persister which are quite the same at a slighlty difference on collection getter : due to JVM
+								// we get several source persister which are quite the same at a slight difference on collection getter : due to JVM
 								// serialization of method reference, it keeps original generic type somewhere in the serialized form of method reference
 								// (SerializedLambda.instantiatedMethodType), then applying this concrete class (when looking for target entity index in
 								// collection) and not the abstract one, which produces a ClassCastException. As a consequence we must check that
@@ -84,12 +82,12 @@ public class OneToManyWithIndexedMappedAssociationEngine<SRC, TRGT, SRCID, TRGTI
 			}
 			
 			@Override
-			public Set<Column<TARGETTABLE, ?>> getColumns() {
-				return Collections.singleton((Column) getManyRelationDescriptor().getIndexingColumn());
+			public Set<Column<RIGHTTABLE, ?>> getColumns() {
+				return indexColumnAsSingleton;
 			}
 			
 			@Override
-			public Map<Column<TARGETTABLE, ?>, ?> giveValue(TRGT target) {
+			public Map<Column<RIGHTTABLE, ?>, ?> giveValue(TRGT target) {
 				SRC source = giveRelationStorageContext().get(target);
 				Integer targetEntityIndex;
 				if (source == null) {
@@ -99,42 +97,29 @@ public class OneToManyWithIndexedMappedAssociationEngine<SRC, TRGT, SRCID, TRGTI
 				} else {
 					targetEntityIndex = computeTargetIndex(source, target);
 				}
-				Map<Column<TARGETTABLE, ?>, Object> result = new HashMap<>();
-				result.put((Column) getManyRelationDescriptor().getIndexingColumn(), targetEntityIndex);
+				Map<Column<RIGHTTABLE, ?>, Object> result = new HashMap<>();
+				result.put(getManyRelationDescriptor().getIndexingColumn(), targetEntityIndex);
 				return result;
 			}
 			
 			/**
 			 * Finds the index of target instance in the one-to-many collection of source entity.
-			 * Supports {@link List} and {@link LinkedHashSet} collection type. Else an exception is thrown.
+			 * Supports every kind of {@link Collection}, however, not that {@link List} is not so much
+			 * expected in here because in one-to-many-mapped-association, the order is stored once in
+			 * the right table, which is not compatible with several indexes for eventual duplicates
+			 * in the {@link List}. 
 			 * 
 			 * @param source an entity that owns the one-to-many relation
 			 * @param target an entity expected to be in one-to-many relation
 			 * @return the index of target instance in one-to-many relation
 			 */
 			private int computeTargetIndex(SRC source, TRGT target) {
-				int result;
-				S apply = collectionGetter.get(source);
-				if (apply instanceof List) {
-					result = ((List<?>) apply).indexOf(target) + INDEXED_COLLECTION_FIRST_INDEX_VALUE;
-				} else if (apply instanceof LinkedHashSet) {
-					MutableInt counter = new MutableInt(INDEXED_COLLECTION_FIRST_INDEX_VALUE - 1);
-					for (Object o : apply) {
-						counter.increment();
-						if (o == target) {
-							break;
-						}
-					}
-					result = counter.getValue();
-				} else {
-					throw new UnsupportedOperationException("Index computation is not supported for " + Reflections.toString(apply.getClass()));
-				}
-				return result;
+				return Iterables.indexOf(collectionGetter.get(source), target) + INDEXED_COLLECTION_FIRST_INDEX_VALUE;
 			}
 		};
 		
-		targetPersister.<TARGETTABLE>getMapping().addShadowColumnInsert(indexValueProvider);
-		targetPersister.<TARGETTABLE>getMapping().addShadowColumnUpdate(indexValueProvider);
+		targetPersister.<RIGHTTABLE>getMapping().addShadowColumnInsert(indexValueProvider);
+		targetPersister.<RIGHTTABLE>getMapping().addShadowColumnUpdate(indexValueProvider);
 	}
 	
 	@Override

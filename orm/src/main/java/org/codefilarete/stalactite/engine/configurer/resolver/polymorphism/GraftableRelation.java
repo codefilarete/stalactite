@@ -6,7 +6,6 @@ import org.codefilarete.reflection.PropertyAccessPoint;
 import org.codefilarete.stalactite.engine.configurer.model.AbstractEntity;
 import org.codefilarete.stalactite.engine.configurer.model.DirectRelationJoin;
 import org.codefilarete.stalactite.engine.configurer.model.IntermediaryRelationJoin;
-import org.codefilarete.stalactite.engine.configurer.model.ResolvedManyToManyRelation;
 import org.codefilarete.stalactite.engine.configurer.model.ResolvedOneToManyRelation;
 import org.codefilarete.stalactite.engine.configurer.model.ResolvedOneToOneRelation;
 import org.codefilarete.stalactite.engine.runtime.AssociationTable;
@@ -19,7 +18,7 @@ public class GraftableRelation<SRC, TRGT, TRGTID, SRCTABLE extends Table<SRCTABL
 	public static
 	<SRC, TRGT, TRGTID, SRCTABLE extends Table<SRCTABLE>, TRGTTABLE extends Table<TRGTTABLE>, JOINID>
 	GraftableRelation<SRC, TRGT, TRGTID, SRCTABLE, TRGTTABLE, JOINID> forOneToOneRelationOwnedByTarget(ResolvedOneToOneRelation<SRC, TRGT, SRCTABLE, TRGTTABLE, JOINID> relation) {
-		return new GraftableRelation<>(relation.getJoin().getLeftKey(), relation.getJoin().getRightKey(), relation.getAccessor(), (BeanRelationFixer<Object, TRGT>) relation.getRelationFixer(), relation.getTargetEntity());
+		return new GraftableRelation<>(relation.getJoin().getLeftKey(), relation.getJoin().getRightKey(), relation.getAccessor(), relation.getRelationFixer(), relation.getTargetEntity());
 	}
 	
 	public static
@@ -30,7 +29,7 @@ public class GraftableRelation<SRC, TRGT, TRGTID, SRCTABLE extends Table<SRCTABL
 				directRelationJoin.getLeftKey(),
 				directRelationJoin.getRightKey(),
 				relation.getAccessor(),
-				(BeanRelationFixer<Object, TRGT>) relation.getRelationFixer(),
+				relation.getRelationFixer(),
 				relation.getTargetEntity());
 	}
 	
@@ -42,19 +41,7 @@ public class GraftableRelation<SRC, TRGT, TRGTID, SRCTABLE extends Table<SRCTABL
 				intermediaryRelationJoin.getRightAssociationKey(),
 				intermediaryRelationJoin.getRightKey(),
 				relation.getAccessor(),
-				(BeanRelationFixer<Object, TRGT>) relation.getRelationFixer(),
-				relation.getTargetEntity());
-	}
-	
-	public static
-	<SRC, TRGT, S extends Collection<TRGT>, SRCID, TRGTID, SRCTABLE extends Table<SRCTABLE>, TRGTTABLE extends Table<TRGTTABLE>, ASSOCIATIONTABLE extends AssociationTable<ASSOCIATIONTABLE, SRCTABLE, TRGTTABLE, SRCID, TRGTID>>
-	GraftableRelation<SRC, TRGT, TRGTID, ASSOCIATIONTABLE, TRGTTABLE, TRGTID> forManyToManyRelation(ResolvedManyToManyRelation<SRC, TRGT, S, SRCID, TRGTID, SRCTABLE, TRGTTABLE> relation) {
-		IntermediaryRelationJoin<SRCTABLE, TRGTTABLE, ASSOCIATIONTABLE, SRCID, TRGTID> intermediaryRelationJoin = (IntermediaryRelationJoin<SRCTABLE, TRGTTABLE, ASSOCIATIONTABLE, SRCID, TRGTID>) relation.getJoin();
-		return new GraftableRelation<>(
-				intermediaryRelationJoin.getRightAssociationKey(),
-				intermediaryRelationJoin.getRightKey(),
-				relation.getAccessor(),
-				(BeanRelationFixer<Object, TRGT>) relation.getRelationFixer(),
+				relation.getRelationFixer(),
 				relation.getTargetEntity());
 	}
 	
@@ -64,14 +51,14 @@ public class GraftableRelation<SRC, TRGT, TRGTID, SRCTABLE extends Table<SRCTABL
 	
 	private final PropertyAccessPoint<?, ?> accessor;
 	
-	private final BeanRelationFixer<Object, TRGT> relationFixer;
+	private final BeanRelationFixer<SRC, TRGT> relationFixer;
 	
 	private final AbstractEntity<TRGT, TRGTID,TRGTTABLE> targetEntity;
 	
 	public GraftableRelation(Key<SRCTABLE, JOINID> leftKey,
 							 Key<TRGTTABLE, JOINID> rightKey,
 							 PropertyAccessPoint<?, ?> accessor,
-							 BeanRelationFixer<Object, TRGT> relationFixer,
+							 BeanRelationFixer<SRC, TRGT> relationFixer,
 							 AbstractEntity<TRGT, TRGTID, TRGTTABLE> targetEntity) {
 		this.joinLeftKey = leftKey;
 		this.joinRightKey = rightKey;
@@ -92,7 +79,7 @@ public class GraftableRelation<SRC, TRGT, TRGTID, SRCTABLE extends Table<SRCTABL
 		return accessor;
 	}
 	
-	public BeanRelationFixer<Object, TRGT> getRelationFixer() {
+	public BeanRelationFixer<SRC, TRGT> getRelationFixer() {
 		return relationFixer;
 	}
 	

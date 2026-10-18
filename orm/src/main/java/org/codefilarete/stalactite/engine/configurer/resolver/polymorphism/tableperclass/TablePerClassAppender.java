@@ -66,11 +66,20 @@ public class TablePerClassAppender {
 		Set<ConfiguredEntityReader<SUBTRGT, TRGTID, ?>> subPersisters = new TreeSet<>(comparing(subPersister -> subPersister.getMapping().getTargetTable().getName()));
 		subPersisters.addAll(targetReader.getSubEntitiesPersisters().values());
 		
-		// We add the right join key which can be either the primary key (if relation is owned by source) or a foreign key (if relation is owned by target)
-		// If it is the primary key it will be a duplicate because templateColumns already contains it but won't
-		// be added since we use a Set
-		Set<Column<RIGHTTABLE, ?>> unionColumns = Collections.cat(KeepOrderSet::new, targetReader.getMapping().getSelectableColumns(), relation.getRightKey().getColumns());
-		TablePerClassUnion<?, TRGTID> union = buildUnion(subPersisters, unionColumns);
+		// we create a union of the sub-entities tables
+		// The union should also contain the join columns or index column for eventual further relation joins. Caution : a first approach was
+		// to use the templateReader.getMapping().getSelectableColumns() but it does not contain the join columns which is
+		// normal because relations are maintained by ShadowColumnValueProvider, as for many other relations. But, overall,
+		// the getMapping().getSelectableColumns() returns the columns of a Union instance created by the
+		// TablePerClassPolymorphismReader (to support polymorphism selection) which doesn't contain the relation join columns,
+		// because at the time the Reader is created, the relations are not resolved, and, it is very very very hard (understand impossible)
+		// to add (or more generally, make visible) the relation join columns to the Union instance later, due to that some objects (PseudoTable)
+		// contains some kind of copy of the original columns, and the JoinNode mechanism also maintain some column clones. Globally, trying
+		// to fix it is a nightmare, and the only solution is to use the main table columns of the templateReader, which contains all columns (including relation join columns).
+		// The identified side effect is if the user gave the Table instance during the DSL usage : this join will contain the eventual superfluous columns
+		// that the user maintain himself and are not part of the persistence mapping. This is considered a minor side effect, even more if we consider
+		// who uses table-per-class polymorphism ?
+		TablePerClassUnion<?, TRGTID> union = buildUnion(subPersisters, targetReader.getMainTable().getColumns());
 		PseudoTable pseudoTable = union.asPseudoTable(targetReader.getClassToPersist().getSimpleName());
 		PseudoColumn<Integer> discriminatorPseudoColumn = pseudoTable.findColumn(union.getDiscriminatorColumn().getExpression());
 		

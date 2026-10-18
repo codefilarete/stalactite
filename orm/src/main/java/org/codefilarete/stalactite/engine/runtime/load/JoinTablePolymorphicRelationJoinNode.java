@@ -46,7 +46,7 @@ public class JoinTablePolymorphicRelationJoinNode<C, T1 extends Table, T2 extend
 												Set<? extends Column<T1, ?>> columnsToSelect,
 												@Nullable String tableAlias,
 												EntityInflater<C, I> entityInflater,
-												BeanRelationFixer<Object, C> beanRelationFixer,
+												BeanRelationFixer<?, C> beanRelationFixer,
 												@Nullable Function<ColumnedRow, ?> relationIdentifierProvider) {
 		super(parent, propertyAccessor, leftJoinColumn, rightJoinColumn, joinType, columnsToSelect, tableAlias, entityInflater, beanRelationFixer, relationIdentifierProvider);
 	}
