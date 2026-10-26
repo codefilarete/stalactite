@@ -93,7 +93,6 @@ public class AggregateManyToOneAppender {
 							String mountPoint,
 							EntityJoinTree<SRC, SRCID> aggregateTree,
 							DirectRelationJoin<LEFTTABLE, RIGHTTABLE, SRCID> join) {
-		GraftPoint<TRGT, TRGTID, RIGHTTABLE, SRC, SRCID> result;
 		ThreadLocalRelationStorage<SRC, TRGTID> current2PhasesLoadContext = new ThreadLocalRelationStorage<>();
 		
 		// here is the logic below :

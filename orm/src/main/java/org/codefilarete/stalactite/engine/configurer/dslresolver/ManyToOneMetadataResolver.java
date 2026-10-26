@@ -27,6 +27,7 @@ import org.codefilarete.stalactite.engine.configurer.model.AbstractEntity;
 import org.codefilarete.stalactite.engine.configurer.model.DirectRelationJoin;
 import org.codefilarete.stalactite.engine.configurer.model.Entity;
 import org.codefilarete.stalactite.engine.configurer.model.IntermediaryRelationJoin;
+import org.codefilarete.stalactite.engine.configurer.model.PolymorphicEntity;
 import org.codefilarete.stalactite.engine.configurer.model.ResolvedManyToManyRelation;
 import org.codefilarete.stalactite.engine.configurer.model.ResolvedManyToOneRelation;
 import org.codefilarete.stalactite.engine.runtime.AssociationTable;
@@ -35,6 +36,7 @@ import org.codefilarete.stalactite.sql.ConnectionConfiguration;
 import org.codefilarete.stalactite.sql.Dialect;
 import org.codefilarete.stalactite.sql.ddl.structure.Column;
 import org.codefilarete.stalactite.sql.ddl.structure.Key;
+import org.codefilarete.stalactite.sql.ddl.structure.Key.KeyBuilder;
 import org.codefilarete.stalactite.sql.ddl.structure.KeyMapping;
 import org.codefilarete.stalactite.sql.ddl.structure.PrimaryKey;
 import org.codefilarete.stalactite.sql.ddl.structure.Table;
@@ -117,9 +119,12 @@ public class ManyToOneMetadataResolver {
 		
 		PrimaryKey<TRGTTABLE, TRGTID> rightPrimaryKey = targetEntity.getTable().getPrimaryKey();
 		
-		ForeignKeyNamingStrategy foreignKeyNamingStrategy = namingConfiguration.getForeignKeyNamingStrategy();
-		
-		KeyMapping<SRCTABLE, TRGTTABLE, TRGTID> foreignKey = determineForeignKeyColumns(manyToOne, rightPrimaryKey, source.getTable(), namingConfiguration.getJoinColumnNamingStrategy(), foreignKeyNamingStrategy);
+		KeyMapping<SRCTABLE, TRGTTABLE, TRGTID> foreignKey = determineForeignKeyColumns(
+				manyToOne,
+				rightPrimaryKey,
+				source,
+				namingConfiguration.getJoinColumnNamingStrategy(),
+				namingConfiguration.getForeignKeyNamingStrategy());
 		
 		DirectRelationJoin<SRCTABLE, TRGTTABLE, TRGTID> join = new DirectRelationJoin<>(foreignKey, foreignKey.getReferencedKey());
 		
@@ -153,26 +158,27 @@ public class ManyToOneMetadataResolver {
 		return inheritanceMetadataResolver.resolve(ancestorsConfigurations);
 	}
 	
-	protected <SRC, TRGT, TRGTID, S extends Collection<SRC>, LEFTTABLE extends Table<LEFTTABLE>, RIGHTTABLE extends Table<RIGHTTABLE>>
-	KeyMapping<LEFTTABLE, RIGHTTABLE, TRGTID> determineForeignKeyColumns(ManyToOneRelation<SRC, TRGT, TRGTID, S> manyToOne,
-	                                                                     PrimaryKey<RIGHTTABLE, TRGTID> rightPrimaryKey,
-	                                                                     LEFTTABLE leftTable,
-	                                                                     JoinColumnNamingStrategy joinColumnNamingStrategy,
-	                                                                     ForeignKeyNamingStrategy foreignKeyNamingStrategy) {
+	protected <SRC, SRCID, TRGT, TRGTID, S extends Collection<SRC>, SRCTABLE extends Table<SRCTABLE>, TRGTTABLE extends Table<TRGTTABLE>, SUBTABLE extends Table<SUBTABLE>>
+	KeyMapping<SRCTABLE, TRGTTABLE, TRGTID> determineForeignKeyColumns(ManyToOneRelation<SRC, TRGT, TRGTID, S> manyToOne,
+																	   PrimaryKey<TRGTTABLE, TRGTID> rightPrimaryKey,
+																	   AbstractEntity<SRC, SRCID, SRCTABLE> sourceEntity,
+																	   JoinColumnNamingStrategy joinColumnNamingStrategy,
+																	   ForeignKeyNamingStrategy foreignKeyNamingStrategy) {
 		
-		Column<LEFTTABLE, TRGTID> providedColumn = (Column<LEFTTABLE, TRGTID>) manyToOne.getOwningColumn();
+		Column<SRCTABLE, TRGTID> providedColumn = (Column<SRCTABLE, TRGTID>) manyToOne.getOwningColumn();
 		// small check for incongruous reverse column definition: it can't be possible when key is composite
 		if (providedColumn != null && rightPrimaryKey.isComposed()) {
 			throw new UnsupportedOperationException("Can't map composite primary key " + rightPrimaryKey + " on single foreign key : " + providedColumn);
 		}
 		
 		// priority 1: take user definition of the owning column
-		Key.KeyBuilder<LEFTTABLE, TRGTID> leftKeyBuilder = Key.from(leftTable);
+		SRCTABLE srcTable = sourceEntity.getTable();
+		KeyBuilder<SRCTABLE, TRGTID> leftKeyBuilder = Key.from(srcTable);
 		if (providedColumn == null) {
 			String joinColumnName = manyToOne.getColumnName();
 			if (joinColumnName != null) {
-				Column<RIGHTTABLE, TRGTID> rightPKColumn = (Column<RIGHTTABLE, TRGTID>) first(rightPrimaryKey.getColumns());
-				providedColumn = leftTable.addColumn(joinColumnName, rightPKColumn.getJavaType());
+				Column<TRGTTABLE, TRGTID> rightPKColumn = (Column<TRGTTABLE, TRGTID>) first(rightPrimaryKey.getColumns());
+				providedColumn = sourceEntity.addColumn(joinColumnName, rightPKColumn.getJavaType());
 				leftKeyBuilder.addColumn(providedColumn);
 			}
 		} else {
@@ -184,24 +190,39 @@ public class ManyToOneMetadataResolver {
 			AccessorDefinition accessorDefinition = AccessorDefinition.giveDefinition(manyToOne.getTargetProvider());
 			rightPrimaryKey.getColumns().forEach(pkColumn -> {
 				String effectiveLeftColumnName = joinColumnNamingStrategy.giveName(accessorDefinition, pkColumn);
-				Column<LEFTTABLE, ?> column = leftTable.addColumn(effectiveLeftColumnName, pkColumn.getJavaType());
+				Column<SRCTABLE, ?> column = sourceEntity.addColumn(effectiveLeftColumnName, pkColumn.getJavaType());
 				leftKeyBuilder.addColumn(column);
 			});
 		}
 		
-		Key<LEFTTABLE, TRGTID> leftKey = leftKeyBuilder.build();
+		Key<SRCTABLE, TRGTID> leftKey = leftKeyBuilder.build();
 		
 		// According to the nullable option, we specify the ddl schema option
 		leftKey.getColumns().forEach(c -> ((Column) c).nullable(manyToOne.isNullable()));
 		
-		
-		if (manyToOne.isTargetTablePerClassPolymorphic()) {
+		if (sourceEntity instanceof PolymorphicEntity) {
+			((PolymorphicEntity<TRGT, TRGTID, TRGTTABLE>) sourceEntity).getPolymorphism().getSubEntities().forEach(subEntity -> {
+				// Adding the foreign key of the sub-entity to the target entity because we're in table-per-class polymorphism
+				// Note that we don't reuse the foreign key created from the source table because it will share
+				// the constraint name which is not supported by all database vendors
+				SUBTABLE subTable = (SUBTABLE) subEntity.getTable();
+				KeyBuilder<SUBTABLE, TRGTID> subEntityKeyBuilder = Key.from(subTable);
+				leftKey.getColumns().forEach(c -> {
+					// Note that the column in the subTable was added through AbstractEntity.addColumn(..) previously, some lines above
+					subEntityKeyBuilder.addColumn(subTable.getColumn(c.getName()));
+				});
+				
+				Key<SUBTABLE, TRGTID> subEntityKey = subEntityKeyBuilder.build();
+				subTable.addForeignKey(foreignKeyNamingStrategy::giveName, subEntityKey, rightPrimaryKey);
+			});
+		}
+				
+		if (manyToOne.isTargetTablePerClassPolymorphic() || manyToOne.isSourceTablePerClassPolymorphic()) {
 			// We don't create FK for table-per-class polymorphism because source columns would reference different tables
 			// (one per concrete entity type) which databases do not allow
 			return new KeyMapping<>(leftKey, rightPrimaryKey);
 		} else {
-			String foreignKeyName = foreignKeyNamingStrategy.giveName(leftKey, rightPrimaryKey);
-			return leftTable.addForeignKey(foreignKeyName, leftKey, rightPrimaryKey);
+			return srcTable.addForeignKey(foreignKeyNamingStrategy::giveName, leftKey, rightPrimaryKey);
 		}
 	}
 	

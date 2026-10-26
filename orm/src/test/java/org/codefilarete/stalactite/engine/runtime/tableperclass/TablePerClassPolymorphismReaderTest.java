@@ -2873,7 +2873,7 @@ class TablePerClassPolymorphismReaderTest {
 									.map(Timestamp::getCreationDate)
 									.map(Timestamp::getModificationDate));
 			
-			FluentEntityMappingBuilder<Country, Identifier<Long>> vehicleConfiguration =
+			FluentEntityMappingBuilder<Country, Identifier<Long>> countryConfiguration =
 					entityBuilder(Country.class, LONG_TYPE)
 							.mapKey(Country::getId, ALREADY_ASSIGNED)
 							.map(Country::getName)
@@ -2882,13 +2882,13 @@ class TablePerClassPolymorphismReaderTest {
 									.addSubClass(subentityBuilder(Republic.class), "REPUBLIC")
 							);
 			
-			FluentEntityMappingBuilder<City, Identifier<Long>> personBuilder = entityBuilder(City.class, LONG_TYPE)
+			FluentEntityMappingBuilder<City, Identifier<Long>> cityBuilder = entityBuilder(City.class, LONG_TYPE)
 					.mapKey(City::getId, ALREADY_ASSIGNED)
-					.mapManyToOne(City::getCountry, vehicleConfiguration)
+					.mapManyToOne(City::getCountry, countryConfiguration)
 					.mapSuperClass(timestampedPersistentBeanMapping);
 			
 			AggregateResolver testInstance = new AggregateResolver(persistenceContext);
-			EntityPersister<City, Identifier<Long>> personPersister = testInstance.resolve(personBuilder.getConfiguration());
+			EntityPersister<City, Identifier<Long>> cityPersister = testInstance.resolve(cityBuilder.getConfiguration());
 			
 			DDLDeployer ddlDeployer = new DDLDeployer(persistenceContext);
 			ddlDeployer.deployDDL();
@@ -2904,9 +2904,9 @@ class TablePerClassPolymorphismReaderTest {
 			uk.setName("United Kingdom");
 			City london = new City(3);
 			london.setCountry(uk);
-			personPersister.insert(grenoble, lyon, london);
+			cityPersister.insert(grenoble, lyon, london);
 			
-			Set<City> loadedCities = personPersister.select(Arrays.asList(grenoble.getId(), lyon.getId(), london.getId()));
+			Set<City> loadedCities = cityPersister.select(Arrays.asList(grenoble.getId(), lyon.getId(), london.getId()));
 			
 			// we use a printer to compare our results because entities override equals() which only keep "id" into account
 			// which is far from sufficient for ou checking
@@ -2958,7 +2958,7 @@ class TablePerClassPolymorphismReaderTest {
 									.map(Timestamp::getCreationDate)
 									.map(Timestamp::getModificationDate));
 			
-			FluentEntityMappingBuilder<Country, Identifier<Long>> vehicleConfiguration =
+			FluentEntityMappingBuilder<Country, Identifier<Long>> countryConfiguration =
 					entityBuilder(Country.class, LONG_TYPE)
 							.mapKey(Country::getId, ALREADY_ASSIGNED)
 							.map(Country::getName)
@@ -2967,14 +2967,14 @@ class TablePerClassPolymorphismReaderTest {
 									.addSubClass(subentityBuilder(Republic.class), "REPUBLIC")
 							);
 			
-			FluentEntityMappingBuilder<City, Identifier<Long>> personBuilder = entityBuilder(City.class, LONG_TYPE)
+			FluentEntityMappingBuilder<City, Identifier<Long>> cityBuilder = entityBuilder(City.class, LONG_TYPE)
 					.mapKey(City::getId, ALREADY_ASSIGNED)
-					.mapManyToOne(City::getCountry, vehicleConfiguration)
+					.mapManyToOne(City::getCountry, countryConfiguration)
 						.fetchSeparately()
 					.mapSuperClass(timestampedPersistentBeanMapping);
 			
 			AggregateResolver testInstance = new AggregateResolver(persistenceContext);
-			EntityPersister<City, Identifier<Long>> personPersister = testInstance.resolve(personBuilder.getConfiguration());
+			EntityPersister<City, Identifier<Long>> cityPersister = testInstance.resolve(cityBuilder.getConfiguration());
 			
 			DDLDeployer ddlDeployer = new DDLDeployer(persistenceContext);
 			ddlDeployer.deployDDL();
@@ -2990,9 +2990,9 @@ class TablePerClassPolymorphismReaderTest {
 			uk.setName("United Kingdom");
 			City london = new City(3);
 			london.setCountry(uk);
-			personPersister.insert(grenoble, lyon, london);
+			cityPersister.insert(grenoble, lyon, london);
 			
-			Set<City> loadedCities = personPersister.select(Arrays.asList(grenoble.getId(), lyon.getId(), london.getId()));
+			Set<City> loadedCities = cityPersister.select(Arrays.asList(grenoble.getId(), lyon.getId(), london.getId()));
 			
 			// we use a printer to compare our results because entities override equals() which only keep "id" into account
 			// which is far from sufficient for ou checking
@@ -3009,6 +3009,179 @@ class TablePerClassPolymorphismReaderTest {
 					.addProperty(City::getCountry)
 					.withPrinter(AbstractIdentifier.class, Functions.chain(AbstractIdentifier::getDelegate, String::valueOf))
 					.withPrinter(Country.class, vehiclePrinter::toString)
+					.build();
+			
+			Map<Identifier<Long>, City> loadedCitiesPerId = Iterables.map(loadedCities, City::getId);
+			City loadedCity1 = loadedCitiesPerId.get(grenoble.getId());
+			City loadedCity2 = loadedCitiesPerId.get(lyon.getId());
+			City loadedCity3 = loadedCitiesPerId.get(london.getId());
+			
+			assertThat(loadedCity1)
+					.usingComparator(Comparator.comparing(cityPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+					.isEqualTo(grenoble);
+			
+			assertThat(loadedCity2)
+					.usingComparator(Comparator.comparing(cityPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+					.isEqualTo(lyon);
+			
+			assertThat(loadedCity3)
+					.usingComparator(Comparator.comparing(cityPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+					.isEqualTo(london);
+		}
+		
+		@Test
+		@UseCase(relation = @Relation(type = MANY_TO_ONE, polymorphism = TABLE_PER_CLASS, ownership = BY_SOURCE, fetch = JOIN))
+		void tablePerClassManyToOne() {
+			PersistenceContext persistenceContext = new PersistenceContext(dataSource, DIALECT);
+			
+			FluentEntityMappingBuilder<Country, Identifier<Long>> countryConfiguration =
+					entityBuilder(Country.class, LONG_TYPE)
+							.mapKey(Country::getId, ALREADY_ASSIGNED)
+							.map(Country::getName);
+			
+			FluentEntityMappingBuilder<City, Identifier<Long>> cityBuilder = entityBuilder(City.class, LONG_TYPE)
+					.mapKey(City::getId, ALREADY_ASSIGNED)
+					.map(City::getName)
+					.mapPolymorphism(PolymorphismPolicy.<City>tablePerClass()
+							.addSubClass(subentityBuilder(Village.class)
+									.map(Village::getBarCount), "V")
+							.addSubClass(subentityBuilder(Town.class)
+									.map(Town::getDiscotecCount), "T")
+					).mapManyToOne(City::getCountry, countryConfiguration);
+			
+			AggregateResolver testInstance = new AggregateResolver(persistenceContext);
+			EntityPersister<City, Identifier<Long>> cityPersister = testInstance.resolve(cityBuilder.getConfiguration());
+			
+			DDLDeployer ddlDeployer = new DDLDeployer(persistenceContext);
+			ddlDeployer.deployDDL();
+			
+			// insert
+			Village grenoble = new Village(42L);
+			grenoble.setName("Grenoble");
+			grenoble.setBarCount(51);
+			Town lyon = new Town(17L);
+			lyon.setDiscotecCount(123);
+			lyon.setName("Lyon");
+			Town paris = new Town(19L);
+			paris.setName("Paris");
+			Town london = new Town(3L);
+			london.setName("London");
+			
+			Country france = new Country(42L);
+			france.setName("France");
+			grenoble.setCountry(france);
+			lyon.setCountry(france);
+			Country uk = new Country(142L);
+			uk.setName("United Kingdom");
+			london.setCountry(uk);
+			cityPersister.insert(grenoble, lyon, london);
+			
+			Set<City> loadedCities = cityPersister.select(Arrays.asList(grenoble.getId(), lyon.getId(), london.getId()));
+			
+			// we use a printer to compare our results because entities override equals() which only keep "id" into account
+			// which is far from sufficient for ou checking
+			// Note that we don't use ObjectPrinterBuilder#printerFor because it takes getCities() into account whereas its code is not ready for recursion 
+			ObjectPrinter<Country> countryPrinter = new ObjectPrinterBuilder<Country>()
+					.addProperty(Country::getId)
+					.addProperty(Country::getName)
+					.withPrinter(AbstractIdentifier.class, Functions.chain(AbstractIdentifier::getDelegate, String::valueOf))
+					.build();
+			ObjectPrinter<City> cityPrinter = new ObjectPrinterBuilder<City>()
+					.addProperty(City::getId)
+					.addProperty(City::getName)
+					.addProperty(City::getCountry)
+					.withPrinter(AbstractIdentifier.class, Functions.chain(AbstractIdentifier::getDelegate, String::valueOf))
+					.withPrinter(Country.class, countryPrinter::toString)
+					.build();
+			
+			Map<Identifier<Long>, City> loadedCitiesPerId = Iterables.map(loadedCities, City::getId);
+			City loadedCity1 = loadedCitiesPerId.get(grenoble.getId());
+			City loadedCity2 = loadedCitiesPerId.get(lyon.getId());
+			City loadedCity3 = loadedCitiesPerId.get(london.getId());
+			
+			assertThat(loadedCity1)
+					.usingComparator(Comparator.comparing(cityPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+					.isEqualTo(grenoble);
+			
+			assertThat(loadedCity2)
+					.usingComparator(Comparator.comparing(cityPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+					.isEqualTo(lyon);
+			
+			assertThat(loadedCity3)
+					.usingComparator(Comparator.comparing(cityPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+					.isEqualTo(london);
+		}
+		
+		@Test
+		@UseCase(relation = @Relation(type = MANY_TO_ONE, polymorphism = TABLE_PER_CLASS, ownership = BY_SOURCE, fetch = SEPARATE_QUERY))
+		void tablePerClassManyToOne_fetchSeparately() {
+			PersistenceContext persistenceContext = new PersistenceContext(dataSource, DIALECT);
+			
+			FluentEntityMappingBuilder<Country, Identifier<Long>> countryConfiguration =
+					entityBuilder(Country.class, LONG_TYPE)
+							.mapKey(Country::getId, ALREADY_ASSIGNED)
+							.map(Country::getName);
+			
+			FluentEntityMappingBuilder<City, Identifier<Long>> cityBuilder = entityBuilder(City.class, LONG_TYPE)
+					.mapKey(City::getId, ALREADY_ASSIGNED)
+					.map(City::getName)
+					.mapPolymorphism(PolymorphismPolicy.<City>tablePerClass()
+							.addSubClass(subentityBuilder(Village.class)
+									.map(Village::getBarCount), "V")
+							.addSubClass(subentityBuilder(Town.class)
+									.map(Town::getDiscotecCount), "T")
+					).mapManyToOne(City::getCountry, countryConfiguration)
+						.fetchSeparately();
+			
+			AggregateResolver testInstance = new AggregateResolver(persistenceContext);
+			EntityPersister<City, Identifier<Long>> cityPersister = testInstance.resolve(cityBuilder.getConfiguration());
+			
+			DDLDeployer ddlDeployer = new DDLDeployer(persistenceContext);
+			ddlDeployer.deployDDL();
+			
+			// insert
+			Village grenoble = new Village(42L);
+			grenoble.setName("Grenoble");
+			grenoble.setBarCount(51);
+			Town lyon = new Town(17L);
+			lyon.setDiscotecCount(123);
+			lyon.setName("Lyon");
+			Town paris = new Town(19L);
+			paris.setName("Paris");
+			Town london = new Town(3L);
+			london.setName("London");
+			
+			Country france = new Country(42L);
+			france.setName("France");
+			grenoble.setCountry(france);
+			lyon.setCountry(france);
+			Country uk = new Country(142L);
+			uk.setName("United Kingdom");
+			london.setCountry(uk);
+			cityPersister.insert(grenoble, lyon, london);
+			
+			Set<City> loadedCities = cityPersister.select(Arrays.asList(grenoble.getId(), lyon.getId(), london.getId()));
+			
+			// we use a printer to compare our results because entities override equals() which only keep "id" into account
+			// which is far from sufficient for ou checking
+			// Note that we don't use ObjectPrinterBuilder#printerFor because it takes getCities() into account whereas its code is not ready for recursion 
+			ObjectPrinter<Country> countryPrinter = new ObjectPrinterBuilder<Country>()
+					.addProperty(Country::getId)
+					.addProperty(Country::getName)
+					.withPrinter(AbstractIdentifier.class, Functions.chain(AbstractIdentifier::getDelegate, String::valueOf))
+					.build();
+			ObjectPrinter<City> cityPrinter = new ObjectPrinterBuilder<City>()
+					.addProperty(City::getId)
+					.addProperty(City::getName)
+					.addProperty(City::getCountry)
+					.withPrinter(AbstractIdentifier.class, Functions.chain(AbstractIdentifier::getDelegate, String::valueOf))
+					.withPrinter(Country.class, countryPrinter::toString)
 					.build();
 			
 			Map<Identifier<Long>, City> loadedCitiesPerId = Iterables.map(loadedCities, City::getId);
