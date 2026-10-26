@@ -7,11 +7,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
 
 import org.codefilarete.stalactite.dsl.PolymorphismPolicy;
 import org.codefilarete.stalactite.dsl.embeddable.FluentEmbeddableMappingBuilder;
 import org.codefilarete.stalactite.dsl.entity.FluentEntityMappingBuilder;
+import org.codefilarete.stalactite.dsl.entity.FluentMappingBuilderManyToManyOptions;
+import org.codefilarete.stalactite.dsl.entity.FluentMappingBuilderManyToOneOptions;
+import org.codefilarete.stalactite.dsl.entity.FluentMappingBuilderOneToManyOptions;
+import org.codefilarete.stalactite.dsl.entity.FluentMappingBuilderOneToOneOptions;
 import org.codefilarete.stalactite.engine.EntityPersister;
 import org.codefilarete.stalactite.engine.PartialRepresentation;
 import org.codefilarete.stalactite.engine.PersistenceContext;
@@ -21,9 +26,11 @@ import org.codefilarete.stalactite.engine.model.Car;
 import org.codefilarete.stalactite.engine.model.City;
 import org.codefilarete.stalactite.engine.model.Color;
 import org.codefilarete.stalactite.engine.model.Country;
+import org.codefilarete.stalactite.engine.model.Language;
 import org.codefilarete.stalactite.engine.model.Person;
 import org.codefilarete.stalactite.engine.model.Realm;
 import org.codefilarete.stalactite.engine.model.Republic;
+import org.codefilarete.stalactite.engine.model.Street;
 import org.codefilarete.stalactite.engine.model.Timestamp;
 import org.codefilarete.stalactite.engine.model.Town;
 import org.codefilarete.stalactite.engine.model.Truck;
@@ -31,6 +38,7 @@ import org.codefilarete.stalactite.engine.model.Vehicle;
 import org.codefilarete.stalactite.engine.model.Village;
 import org.codefilarete.stalactite.engine.runtime.test.UseCase;
 import org.codefilarete.stalactite.engine.runtime.test.UseCase.Relation;
+import org.codefilarete.stalactite.engine.runtime.test.UseCase.Relation.Fetch;
 import org.codefilarete.stalactite.id.AbstractIdentifier;
 import org.codefilarete.stalactite.id.Identifier;
 import org.codefilarete.stalactite.id.PersistableIdentifier;
@@ -52,6 +60,9 @@ import org.codefilarete.trace.ObjectPrinterBuilder.ObjectPrinter;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.codefilarete.stalactite.dsl.FluentMappings.embeddableBuilder;
@@ -72,6 +83,9 @@ import static org.codefilarete.stalactite.id.Identifier.identifierBinder;
 import static org.codefilarete.stalactite.id.StatefulIdentifierAlreadyAssignedIdentifierPolicy.ALREADY_ASSIGNED;
 import static org.codefilarete.stalactite.sql.statement.binder.DefaultParameterBinders.INTEGER_PRIMITIVE_BINDER;
 import static org.codefilarete.stalactite.sql.statement.binder.DefaultParameterBinders.LONG_PRIMITIVE_BINDER;
+import static org.codefilarete.tool.collection.Arrays.asList;
+import static org.codefilarete.tool.collection.Iterables.shuffle;
+import static org.codefilarete.tool.function.Functions.chain;
 
 class JoinTablePolymorphismReaderTest {
 	
@@ -1142,7 +1156,7 @@ class JoinTablePolymorphismReaderTest {
 			london.setCountry(uk);
 			personPersister.insert(grenoble, lyon, london);
 			
-			Set<City> loadedCities = personPersister.select(Arrays.asList(grenoble.getId(), lyon.getId(), london.getId()));
+			Set<City> loadedCities = personPersister.select(asList(grenoble.getId(), lyon.getId(), london.getId()));
 			
 			// we use a printer to compare our results because entities override equals() which only keep "id" into account
 			// which is far from sufficient for ou checking
@@ -1180,6 +1194,98 @@ class JoinTablePolymorphismReaderTest {
 					.usingComparator(Comparator.comparing(cityPrinter::toString))
 					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
 					.isEqualTo(london);
+		}
+		
+		@Test
+		@UseCase(relation = @Relation(type = MANY_TO_MANY, polymorphism = JOIN_TABLE, fetch = JOIN))
+		void manyToJoinTableMany_indexed() {
+			PersistenceContext persistenceContext = new PersistenceContext(dataSource, DIALECT);
+			
+			FluentEmbeddableMappingBuilder<Person> timestampedPersistentBeanMapping =
+					embeddableBuilder(Person.class)
+							.map(Person::getName)
+							.embed(Person::getTimestamp, embeddableBuilder(Timestamp.class)
+									.map(Timestamp::getCreationDate)
+									.map(Timestamp::getModificationDate));
+			
+			FluentEntityMappingBuilder<City, Identifier<Long>> vehicleConfiguration = entityBuilder(City.class, LONG_TYPE)
+					.mapKey(City::getId, StatefulIdentifierAlreadyAssignedIdentifierPolicy.ALREADY_ASSIGNED)
+					.map(City::getName)
+					.mapPolymorphism(PolymorphismPolicy.<City>joinTable()
+							.addSubClass(subentityBuilder(Village.class)
+									.map(Village::getBarCount), "V")
+							.addSubClass(subentityBuilder(Town.class)
+									.map(Town::getDiscotecCount), "T")
+					);
+			
+			FluentEntityMappingBuilder<Person, Identifier<Long>> personBuilder = entityBuilder(Person.class, LONG_TYPE)
+					.mapKey(Person::getId, ALREADY_ASSIGNED)
+					.mapManyToMany(Person::getResidences, vehicleConfiguration)
+					.indexed()
+					.initializeWith(KeepOrderSet::new)	// to be coherent with indexed nature of the relation
+					.mapSuperClass(timestampedPersistentBeanMapping);
+			
+			AggregateResolver testInstance = new AggregateResolver(persistenceContext);
+			EntityPersister<Person, Identifier<Long>> personPersister = testInstance.resolve(personBuilder.getConfiguration());
+			
+			DDLDeployer ddlDeployer = new DDLDeployer(persistenceContext);
+			ddlDeployer.deployDDL();
+			
+			// insert
+			Village grenoble = new Village(42L);
+			grenoble.setName("Grenoble");
+			grenoble.setBarCount(51);
+			Town lyon = new Town(17L);
+			lyon.setDiscotecCount(123);
+			lyon.setName("Lyon");
+			Town paris = new Town(19L);
+			paris.setName("Paris");
+			
+			Person person1 = new Person(1);
+			Person person2 = new Person(2);
+			
+			List<City> cities1 = asList(grenoble, paris);
+			Collections.shuffle(cities1);
+			person1.setResidences(new KeepOrderSet<>(cities1));
+			List<City> cities2 = asList(lyon, paris);
+			Collections.shuffle(cities2);
+			person2.setResidences(new KeepOrderSet<>(cities2));
+			
+			grenoble.setInhabitants(Arrays.asHashSet(person1));
+			lyon.setInhabitants(Arrays.asHashSet(person2));
+			paris.setInhabitants(Arrays.asHashSet(person1, person2));
+			
+			personPersister.insert(person1, person2);
+			
+			Set<Person> loadedPersons = personPersister.select(person1.getId(), person2.getId());
+			Map<Identifier<Long>, Person> loadedPersonsPerId = Iterables.map(loadedPersons, Person::getId);
+			Person loadedPerson1 = loadedPersonsPerId.get(person1.getId());
+			Person loadedPerson2 = loadedPersonsPerId.get(person2.getId());
+			
+			// we use a printer to compare our results because entities override equals() which only keep "id" into account
+			// which is far from sufficient for ou checking
+			// Note that we don't use ObjectPrinterBuilder#printerFor because it takes getCities() into account whereas its code is not ready for recursion 
+			ObjectPrinter<City> cityIdPrinter = new ObjectPrinterBuilder<City>()
+					.addProperty(City::getId)
+					.addProperty(City::getName)
+					.withPrinter(AbstractIdentifier.class, Functions.chain(AbstractIdentifier::getDelegate, String::valueOf))
+					.build();
+			ObjectPrinter<Person> personPrinter = new ObjectPrinterBuilder<Person>()
+					.addProperty(Person::getName)
+					.addProperty(Person::getTimestamp)
+					.addProperty(Person::getResidences, City.class)
+					.withPrinter(City.class, cityIdPrinter::toString)
+					.build();
+			
+			assertThat(loadedPerson1)
+					.usingComparator(Comparator.comparing(personPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(Person.class, personPrinter))
+					.isEqualTo(person1);
+			
+			assertThat(loadedPerson2)
+					.usingComparator(Comparator.comparing(personPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(Person.class, personPrinter))
+					.isEqualTo(person2);
 		}
 		
 		@Test
@@ -1228,7 +1334,7 @@ class JoinTablePolymorphismReaderTest {
 			london.setCountry(uk);
 			personPersister.insert(grenoble, lyon, london);
 			
-			Set<City> loadedCities = personPersister.select(Arrays.asList(grenoble.getId(), lyon.getId(), london.getId()));
+			Set<City> loadedCities = personPersister.select(asList(grenoble.getId(), lyon.getId(), london.getId()));
 			
 			// we use a printer to compare our results because entities override equals() which only keep "id" into account
 			// which is far from sufficient for ou checking
@@ -1267,6 +1373,499 @@ class JoinTablePolymorphismReaderTest {
 					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
 					.isEqualTo(london);
 		}
+		
+		@Test
+		@UseCase(relation = @Relation(type = MANY_TO_MANY, polymorphism = JOIN_TABLE, fetch = SEPARATE_QUERY))
+		void manyToJoinTableMany_indexed_fetchSeparately() {
+			PersistenceContext persistenceContext = new PersistenceContext(dataSource, DIALECT);
+			
+			FluentEmbeddableMappingBuilder<Person> timestampedPersistentBeanMapping =
+					embeddableBuilder(Person.class)
+							.map(Person::getName)
+							.embed(Person::getTimestamp, embeddableBuilder(Timestamp.class)
+									.map(Timestamp::getCreationDate)
+									.map(Timestamp::getModificationDate));
+			
+			FluentEntityMappingBuilder<City, Identifier<Long>> vehicleConfiguration = entityBuilder(City.class, LONG_TYPE)
+					.mapKey(City::getId, StatefulIdentifierAlreadyAssignedIdentifierPolicy.ALREADY_ASSIGNED)
+					.map(City::getName)
+					.mapPolymorphism(PolymorphismPolicy.<City>joinTable()
+							.addSubClass(subentityBuilder(Village.class)
+									.map(Village::getBarCount), "V")
+							.addSubClass(subentityBuilder(Town.class)
+									.map(Town::getDiscotecCount), "T")
+					);
+			
+			FluentEntityMappingBuilder<Person, Identifier<Long>> personBuilder = entityBuilder(Person.class, LONG_TYPE)
+					.mapKey(Person::getId, ALREADY_ASSIGNED)
+					.mapManyToMany(Person::getResidences, vehicleConfiguration)
+					.fetchSeparately()
+					.indexed()
+					.initializeWith(KeepOrderSet::new)	// to be coherent with indexed nature of the relation
+					.mapSuperClass(timestampedPersistentBeanMapping);
+			
+			AggregateResolver testInstance = new AggregateResolver(persistenceContext);
+			EntityPersister<Person, Identifier<Long>> personPersister = testInstance.resolve(personBuilder.getConfiguration());
+			
+			DDLDeployer ddlDeployer = new DDLDeployer(persistenceContext);
+			ddlDeployer.deployDDL();
+			
+			// insert
+			Village grenoble = new Village(42L);
+			grenoble.setName("Grenoble");
+			grenoble.setBarCount(51);
+			Town lyon = new Town(17L);
+			lyon.setDiscotecCount(123);
+			lyon.setName("Lyon");
+			Town paris = new Town(19L);
+			paris.setName("Paris");
+			
+			Person person1 = new Person(1);
+			Person person2 = new Person(2);
+			
+			List<City> cities1 = asList(grenoble, paris);
+			Collections.shuffle(cities1);
+			person1.setResidences(new KeepOrderSet<>(cities1));
+			List<City> cities2 = asList(lyon, paris);
+			Collections.shuffle(cities2);
+			person2.setResidences(new KeepOrderSet<>(cities2));
+			
+			grenoble.setInhabitants(Arrays.asHashSet(person1));
+			lyon.setInhabitants(Arrays.asHashSet(person2));
+			paris.setInhabitants(Arrays.asHashSet(person1, person2));
+			
+			personPersister.insert(person1, person2);
+			
+			Set<Person> loadedPersons = personPersister.select(person1.getId(), person2.getId());
+			Map<Identifier<Long>, Person> loadedPersonsPerId = Iterables.map(loadedPersons, Person::getId);
+			Person loadedPerson1 = loadedPersonsPerId.get(person1.getId());
+			Person loadedPerson2 = loadedPersonsPerId.get(person2.getId());
+			
+			// we use a printer to compare our results because entities override equals() which only keep "id" into account
+			// which is far from sufficient for ou checking
+			// Note that we don't use ObjectPrinterBuilder#printerFor because it takes getCities() into account whereas its code is not ready for recursion 
+			ObjectPrinter<City> cityIdPrinter = new ObjectPrinterBuilder<City>()
+					.addProperty(City::getId)
+					.addProperty(City::getName)
+					.withPrinter(AbstractIdentifier.class, Functions.chain(AbstractIdentifier::getDelegate, String::valueOf))
+					.build();
+			ObjectPrinter<Person> personPrinter = new ObjectPrinterBuilder<Person>()
+					.addProperty(Person::getName)
+					.addProperty(Person::getTimestamp)
+					.addProperty(Person::getResidences, City.class)
+					.withPrinter(City.class, cityIdPrinter::toString)
+					.build();
+			
+			assertThat(loadedPerson1)
+					.usingComparator(Comparator.comparing(personPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(Person.class, personPrinter))
+					.isEqualTo(person1);
+			
+			assertThat(loadedPerson2)
+					.usingComparator(Comparator.comparing(personPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(Person.class, personPrinter))
+					.isEqualTo(person2);
+		}
+	}
+	
+	static Stream<Arguments> fetchModes() {
+		return Stream.of(
+				Arguments.of("joined", JOIN),
+				Arguments.of("fetched separately", SEPARATE_QUERY)
+		);
+	}
+	
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("fetchModes")
+	@UseCase(polymorphism = JOIN_TABLE, relation = @Relation(type = ONE_TO_ONE, ownership = BY_SOURCE))
+	void joinTableOneToOne(String mode, Fetch fetchMode) {
+		PersistenceContext persistenceContext = new PersistenceContext(dataSource, DIALECT);
+		
+		FluentEmbeddableMappingBuilder<Person> timestampedPersistentBeanMapping =
+				embeddableBuilder(Person.class)
+						.map(Person::getName)
+						.embed(Person::getTimestamp, embeddableBuilder(Timestamp.class)
+								.map(Timestamp::getCreationDate)
+								.map(Timestamp::getModificationDate));
+		
+		FluentEntityMappingBuilder<Person, Identifier<Long>> personConfiguration = entityBuilder(Person.class, LONG_TYPE)
+				.mapKey(Person::getId, ALREADY_ASSIGNED)
+				.mapSuperClass(timestampedPersistentBeanMapping);
+		
+		FluentMappingBuilderOneToOneOptions<Vehicle, Identifier<Long>, Person> vehicleBuilder =
+				entityBuilder(Vehicle.class, LONG_TYPE)
+						.mapKey(Vehicle::getId, ALREADY_ASSIGNED)
+						.map(Vehicle::getColor)
+						.mapPolymorphism(PolymorphismPolicy.<Vehicle>joinTable()
+								.addSubClass(subentityBuilder(Truck.class), "TRUCK")
+								.addSubClass(subentityBuilder(Car.class), "CAR")
+						)
+						.mapOneToOne(Vehicle::getOwner, personConfiguration);
+		
+		if (fetchMode == SEPARATE_QUERY) {
+			vehicleBuilder.fetchSeparately();
+		}
+		
+		AggregateResolver testInstance = new AggregateResolver(persistenceContext);
+		EntityPersister<Vehicle, Identifier<Long>> vehiclePersister = testInstance.resolve(vehicleBuilder.getConfiguration());
+		
+		DDLDeployer ddlDeployer = new DDLDeployer(persistenceContext);
+		ddlDeployer.deployDDL();
+		
+		// insert
+		Person person1 = new Person(1);
+		Car car = new Car(42L);
+		car.setColor(new Color(42));
+		car.setOwner(person1);
+		Person person2 = new Person(2);
+		Truck truck = new Truck(17L);
+		truck.setColor(new Color(17));
+		truck.setOwner(person2);
+		vehiclePersister.insert(car, truck);
+		
+		Set<Vehicle> loadedVehicles = vehiclePersister.select(car.getId(), truck.getId());
+		
+		// we use a printer to compare our results because entities override equals() which only keep "id" into account
+		// which is far from sufficient for ou checking
+		// Note that we don't use ObjectPrinterBuilder#printerFor because it takes getCities() into account whereas its code is not ready for recursion 
+		ObjectPrinter<Person> personPrinter = new ObjectPrinterBuilder<Person>()
+				.addProperty(Person::getId)
+				.addProperty(Person::getTimestamp)
+				.withPrinter(AbstractIdentifier.class, Functions.chain(AbstractIdentifier::getDelegate, String::valueOf))
+				.build();
+		ObjectPrinter<Vehicle> vehiclePrinter = new ObjectPrinterBuilder<Vehicle>()
+				.addProperty(Vehicle::getId)
+				.addProperty(Vehicle::getClass)
+				.addProperty(Vehicle::getOwner)
+				.withPrinter(AbstractIdentifier.class, Functions.chain(AbstractIdentifier::getDelegate, String::valueOf))
+				.withPrinter(Person.class, personPrinter::toString)
+				.build();
+		
+		Map<Identifier<Long>, Vehicle> loadedVehiclesPerId = Iterables.map(loadedVehicles, Vehicle::getId);
+		
+		Vehicle loadedCar = loadedVehiclesPerId.get(car.getId());
+		assertThat(loadedCar)
+				.usingComparator(Comparator.comparing(vehiclePrinter::toString))
+				.withRepresentation(new PartialRepresentation<>(Vehicle.class, vehiclePrinter))
+				.isEqualTo(car);
+		
+		Vehicle loadedTruck = loadedVehiclesPerId.get(truck.getId());
+		assertThat(loadedTruck)
+				.usingComparator(Comparator.comparing(vehiclePrinter::toString))
+				.withRepresentation(new PartialRepresentation<>(Vehicle.class, vehiclePrinter))
+				.isEqualTo(truck);
+	}
+	
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("fetchModes")
+	@UseCase(polymorphism = JOIN_TABLE, relation = @Relation(type = MANY_TO_ONE))
+	void joinTableManyToOne(String mode, Fetch fetchMode) {
+		PersistenceContext persistenceContext = new PersistenceContext(dataSource, DIALECT);
+		
+		FluentEntityMappingBuilder<Country, Identifier<Long>> countryConfiguration =
+				entityBuilder(Country.class, LONG_TYPE)
+						.mapKey(Country::getId, ALREADY_ASSIGNED)
+						.map(Country::getName);
+		
+		FluentMappingBuilderManyToOneOptions<City, Identifier<Long>, Country, Set<City>> cityBuilder = entityBuilder(City.class, LONG_TYPE)
+				.mapKey(City::getId, ALREADY_ASSIGNED)
+				.map(City::getName)
+				.mapPolymorphism(PolymorphismPolicy.<City>joinTable()
+						.addSubClass(subentityBuilder(Village.class)
+								.map(Village::getBarCount), "V")
+						.addSubClass(subentityBuilder(Town.class)
+								.map(Town::getDiscotecCount), "T")
+				).mapManyToOne(City::getCountry, countryConfiguration);
+		
+		if (fetchMode == SEPARATE_QUERY) {
+			cityBuilder.fetchSeparately();
+		}
+		
+		AggregateResolver testInstance = new AggregateResolver(persistenceContext);
+		EntityPersister<City, Identifier<Long>> cityPersister = testInstance.resolve(cityBuilder.getConfiguration());
+		
+		DDLDeployer ddlDeployer = new DDLDeployer(persistenceContext);
+		ddlDeployer.deployDDL();
+		
+		// insert
+		Village grenoble = new Village(42L);
+		grenoble.setName("Grenoble");
+		grenoble.setBarCount(51);
+		Town lyon = new Town(17L);
+		lyon.setDiscotecCount(123);
+		lyon.setName("Lyon");
+		Town paris = new Town(19L);
+		paris.setName("Paris");
+		Town london = new Town(3L);
+		london.setName("London");
+		
+		Country france = new Country(42L);
+		france.setName("France");
+		grenoble.setCountry(france);
+		lyon.setCountry(france);
+		Country uk = new Country(142L);
+		uk.setName("United Kingdom");
+		london.setCountry(uk);
+		cityPersister.insert(grenoble, lyon, london);
+		
+		Set<City> loadedCities = cityPersister.select(asList(grenoble.getId(), lyon.getId(), london.getId()));
+		
+		// we use a printer to compare our results because entities override equals() which only keep "id" into account
+		// which is far from sufficient for ou checking
+		// Note that we don't use ObjectPrinterBuilder#printerFor because it takes getCities() into account whereas its code is not ready for recursion 
+		ObjectPrinter<Country> countryPrinter = new ObjectPrinterBuilder<Country>()
+				.addProperty(Country::getId)
+				.addProperty(Country::getName)
+				.withPrinter(AbstractIdentifier.class, Functions.chain(AbstractIdentifier::getDelegate, String::valueOf))
+				.build();
+		ObjectPrinter<City> cityPrinter = new ObjectPrinterBuilder<City>()
+				.addProperty(City::getId)
+				.addProperty(City::getName)
+				.addProperty(City::getCountry)
+				.withPrinter(AbstractIdentifier.class, Functions.chain(AbstractIdentifier::getDelegate, String::valueOf))
+				.withPrinter(Country.class, countryPrinter::toString)
+				.build();
+		
+		Map<Identifier<Long>, City> loadedCitiesPerId = Iterables.map(loadedCities, City::getId);
+		City loadedCity1 = loadedCitiesPerId.get(grenoble.getId());
+		City loadedCity2 = loadedCitiesPerId.get(lyon.getId());
+		City loadedCity3 = loadedCitiesPerId.get(london.getId());
+		
+		assertThat(loadedCity1)
+				.usingComparator(Comparator.comparing(cityPrinter::toString))
+				.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+				.isEqualTo(grenoble);
+		
+		assertThat(loadedCity2)
+				.usingComparator(Comparator.comparing(cityPrinter::toString))
+				.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+				.isEqualTo(lyon);
+		
+		assertThat(loadedCity3)
+				.usingComparator(Comparator.comparing(cityPrinter::toString))
+				.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+				.isEqualTo(london);
+	}
+	
+	static Stream<Arguments> sourceCollectionModes() {
+		return Stream.of(
+				Arguments.of("joined", JOIN, false),
+				Arguments.of("fetched separately", SEPARATE_QUERY, false),
+				Arguments.of("indexed", JOIN, true),
+				Arguments.of("indexed and fetched separately", SEPARATE_QUERY, true)
+		);
+	}
+	
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("sourceCollectionModes")
+	@UseCase(polymorphism = JOIN_TABLE, relation = @Relation(type = ONE_TO_MANY, ownership = BY_ASSOCIATION_TABLE))
+	void joinTableOneToMany(String mode, Fetch fetchMode, boolean indexed) {
+		PersistenceContext persistenceContext = new PersistenceContext(dataSource, DIALECT);
+		
+		FluentEntityMappingBuilder<Street, Identifier<Long>> streetBuilder = entityBuilder(Street.class, LONG_TYPE)
+				.mapKey(Street::getId, ALREADY_ASSIGNED)
+				.map(Street::getName);
+		
+		FluentMappingBuilderOneToManyOptions<City, Identifier<Long>, Street, Set<Street>> cityBuilder = entityBuilder(City.class, LONG_TYPE)
+				.mapKey(City::getId, StatefulIdentifierAlreadyAssignedIdentifierPolicy.ALREADY_ASSIGNED)
+				.map(City::getName)
+				.mapPolymorphism(PolymorphismPolicy.<City>joinTable()
+						.addSubClass(subentityBuilder(Village.class)
+								.map(Village::getBarCount), "V")
+						.addSubClass(subentityBuilder(Town.class)
+								.map(Town::getDiscotecCount), "T")
+				)
+				.mapOneToMany(City::getStreets, streetBuilder);
+		
+		if (fetchMode == SEPARATE_QUERY) {
+			cityBuilder.fetchSeparately();
+		}
+		Comparator<Street> streetComparator = Comparator.comparing(street -> street.getId().getDelegate());
+		if (indexed) {
+			cityBuilder.indexed()
+					.initializeWith(KeepOrderSet::new);
+		} else {
+			cityBuilder.initializeWith(() -> new TreeSet<>(streetComparator));	// only for test stability
+		}
+		
+		AggregateResolver testInstance = new AggregateResolver(persistenceContext);
+		EntityPersister<City, Identifier<Long>> cityPersister = testInstance.resolve(cityBuilder.getConfiguration());
+		
+		DDLDeployer ddlDeployer = new DDLDeployer(persistenceContext);
+		ddlDeployer.deployDDL();
+		
+		// insert
+		Village grenoble = new Village(42L);
+		grenoble.setName("Grenoble");
+		grenoble.setBarCount(51);
+		Town lyon = new Town(17L);
+		lyon.setDiscotecCount(123);
+		lyon.setName("Lyon");
+		Town paris = new Town(19L);
+		paris.setName("Paris");
+		
+		Street street1 = new Street(1);
+		street1.setName("Street 1");
+		Street street2 = new Street(2);
+		street2.setName("Street 2");
+		grenoble.setStreets(indexed
+				? shuffle(asList(street1, street2), KeepOrderSet::new)
+				: Arrays.asTreeSet(streetComparator, street1, street2));
+		
+		Street street3 = new Street(3);
+		street3.setName("Street 3");
+		lyon.setStreets(indexed
+				? shuffle(asList(street3), KeepOrderSet::new)
+				: Arrays.asTreeSet(streetComparator, street3));
+		
+		Street street4 = new Street(4);
+		street4.setName("Street 4");
+		Street street5 = new Street(5);
+		street5.setName("Street 5");
+		Street street6 = new Street(6);
+		street6.setName("Street 6");
+		paris.setStreets(indexed
+				? shuffle(asList(street4, street5, street6), KeepOrderSet::new)
+				: Arrays.asTreeSet(streetComparator, street4, street5, street6));
+		
+		cityPersister.insert(grenoble, lyon, paris);
+		
+		Set<City> loadedCities = cityPersister.select(grenoble.getId(), lyon.getId(), paris.getId());
+		Map<Identifier<Long>, City> loadedCitiesPerId = Iterables.map(loadedCities, City::getId);
+		City loadedCity1 = loadedCitiesPerId.get(grenoble.getId());
+		City loadedCity2 = loadedCitiesPerId.get(lyon.getId());
+		City loadedCity3 = loadedCitiesPerId.get(paris.getId());
+		
+		// we use a printer to compare our results because entities override equals() which only keep "id" into account
+		// which is far from sufficient for ou checking
+		// Note that we don't use ObjectPrinterBuilder#printerFor because it takes getCities() into account whereas its code is not ready for recursion 
+		ObjectPrinter<Street> streetPrinter = new ObjectPrinterBuilder<Street>()
+				.addProperty(Street::getName)
+				.build();
+		ObjectPrinter<City> cityPrinter = new ObjectPrinterBuilder<City>()
+				.addProperty(City::getId)
+				.addProperty(City::getName)
+				.addProperty(City::getStreets, Street.class)
+				.withPrinter(AbstractIdentifier.class, chain(AbstractIdentifier::getDelegate, String::valueOf))
+				.withPrinter(Street.class, streetPrinter::toString)
+				.build();
+		
+		assertThat(loadedCity1)
+				.usingComparator(Comparator.comparing(cityPrinter::toString))
+				.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+				.isEqualTo(grenoble);
+		
+		assertThat(loadedCity2)
+				.usingComparator(Comparator.comparing(cityPrinter::toString))
+				.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+				.isEqualTo(lyon);
+		
+		assertThat(loadedCity3)
+				.usingComparator(Comparator.comparing(cityPrinter::toString))
+				.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+				.isEqualTo(paris);
+	}
+	
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("sourceCollectionModes")
+	@UseCase(polymorphism = JOIN_TABLE, relation = @Relation(type = MANY_TO_MANY, ownership = BY_ASSOCIATION_TABLE))
+	void joinTableManyToMany(String mode, Fetch fetchMode, boolean indexed) {
+		PersistenceContext persistenceContext = new PersistenceContext(dataSource, DIALECT);
+
+		FluentEntityMappingBuilder<Language, Identifier<Long>> languageBuilder = entityBuilder(Language.class, LONG_TYPE)
+				.mapKey(Language::getId, ALREADY_ASSIGNED)
+				.map(Language::getCode);
+		FluentMappingBuilderManyToManyOptions<City, Identifier<Long>, Language, Set<Language>, Set<City>> cityBuilder = entityBuilder(City.class, LONG_TYPE)
+				.mapKey(City::getId, StatefulIdentifierAlreadyAssignedIdentifierPolicy.ALREADY_ASSIGNED)
+				.map(City::getName)
+				.mapPolymorphism(PolymorphismPolicy.<City>joinTable()
+						.addSubClass(subentityBuilder(Village.class)
+								.map(Village::getBarCount), "V")
+						.addSubClass(subentityBuilder(Town.class)
+								.map(Town::getDiscotecCount), "T")
+				)
+				.mapManyToMany(City::getSpokenLanguages, languageBuilder);
+		if (fetchMode == SEPARATE_QUERY) {
+			cityBuilder.fetchSeparately();
+		}
+		Comparator<Language> languageComparator = Comparator.comparing(language -> language.getId().getDelegate());
+		if (indexed) {
+			cityBuilder.indexed()
+					.initializeWith(KeepOrderSet::new);
+		} else {
+			cityBuilder.initializeWith(() -> new TreeSet<>(languageComparator));	// only for test stability
+		}
+		
+		AggregateResolver testInstance = new AggregateResolver(persistenceContext);
+		EntityPersister<City, Identifier<Long>> cityPersister = testInstance.resolve(cityBuilder.getConfiguration());
+		
+		DDLDeployer ddlDeployer = new DDLDeployer(persistenceContext);
+		ddlDeployer.deployDDL();
+		
+		// insert
+		Village grenoble = new Village(42L);
+		grenoble.setName("Grenoble");
+		grenoble.setBarCount(51);
+		Town lyon = new Town(17L);
+		lyon.setDiscotecCount(123);
+		lyon.setName("Lyon");
+		Town paris = new Town(19L);
+		paris.setName("Paris");
+		
+		Language language1 = new Language(1L, "FR");
+		Language language2 = new Language(2L, "EN");
+		grenoble.setSpokenLanguages(indexed
+				? shuffle(asList(language1, language2), KeepOrderSet::new)
+				: Arrays.asTreeSet(languageComparator, language1, language2));
+		
+		Language language3 = new Language(3L, "DE");
+		lyon.setSpokenLanguages(indexed
+				? shuffle(asList(language3), KeepOrderSet::new)
+				: Arrays.asTreeSet(languageComparator, language3));
+		
+		Language language4 = new Language(4L, "ES");
+		Language language5 = new Language(5L, "IT");
+		Language language6 = new Language(6L, "PT");
+		paris.setSpokenLanguages(indexed
+				? shuffle(asList(language4, language5, language6), KeepOrderSet::new)
+				: Arrays.asTreeSet(languageComparator, language4, language5, language6));
+		
+		cityPersister.insert(grenoble, lyon, paris);
+		
+		Set<City> loadedCities = cityPersister.select(grenoble.getId(), lyon.getId(), paris.getId());
+		Map<Identifier<Long>, City> loadedCitiesPerId = Iterables.map(loadedCities, City::getId);
+		City loadedCity1 = loadedCitiesPerId.get(grenoble.getId());
+		City loadedCity2 = loadedCitiesPerId.get(lyon.getId());
+		City loadedCity3 = loadedCitiesPerId.get(paris.getId());
+		
+		// we use a printer to compare our results because entities override equals() which only keep "id" into account
+		// which is far from sufficient for ou checking
+		// Note that we don't use ObjectPrinterBuilder#printerFor because it takes getCities() into account whereas its code is not ready for recursion 
+		ObjectPrinter<Language> languagePrinter = new ObjectPrinterBuilder<Language>()
+				.addProperty(Language::getCode)
+				.build();
+		ObjectPrinter<City> cityPrinter = new ObjectPrinterBuilder<City>()
+				.addProperty(City::getId)
+				.addProperty(City::getName)
+				.addProperty(City::getSpokenLanguages, Language.class)
+				.withPrinter(AbstractIdentifier.class, chain(AbstractIdentifier::getDelegate, String::valueOf))
+				.withPrinter(Language.class, languagePrinter::toString)
+				.build();
+		
+		assertThat(loadedCity1)
+				.usingComparator(Comparator.comparing(cityPrinter::toString))
+				.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+				.isEqualTo(grenoble);
+		
+		assertThat(loadedCity2)
+				.usingComparator(Comparator.comparing(cityPrinter::toString))
+				.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+				.isEqualTo(lyon);
+		
+		assertThat(loadedCity3)
+				.usingComparator(Comparator.comparing(cityPrinter::toString))
+				.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+				.isEqualTo(paris);
 	}
 	
 	@Nested

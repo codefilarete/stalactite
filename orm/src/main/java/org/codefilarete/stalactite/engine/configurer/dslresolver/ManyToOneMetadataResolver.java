@@ -200,8 +200,8 @@ public class ManyToOneMetadataResolver {
 		// According to the nullable option, we specify the ddl schema option
 		leftKey.getColumns().forEach(c -> ((Column) c).nullable(manyToOne.isNullable()));
 		
-		if (sourceEntity instanceof PolymorphicEntity) {
-			((PolymorphicEntity<TRGT, TRGTID, TRGTTABLE>) sourceEntity).getPolymorphism().getSubEntities().forEach(subEntity -> {
+		if (sourceEntity.isTablePerClass()) {
+			((PolymorphicEntity<SRC, SRCID, SRCTABLE>) sourceEntity).getPolymorphism().getSubEntities().forEach(subEntity -> {
 				// Adding the foreign key of the sub-entity to the target entity because we're in table-per-class polymorphism
 				// Note that we don't reuse the foreign key created from the source table because it will share
 				// the constraint name which is not supported by all database vendors
