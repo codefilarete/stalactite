@@ -98,7 +98,7 @@ public class AggregateJoinedIndexedManyToManyAppender {
 				sourcePersister.getMapping()::getId,
 				collectionAccessPoint,
 				relation.getComponentFactory(),
-				null);
+				relation.getReverseCombiner());
 		
 		sourcePersister.addSelectListener(new SelectListener<SRC, SRCID>() {
 			@Override

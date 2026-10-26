@@ -27,6 +27,8 @@ public class City implements Identified<Long> {
 	
 	private Set<Street> streets;
 	
+	private Set<Language> spokenLanguages;
+	
 	public City() {
 	}
 	
@@ -135,6 +137,14 @@ public class City implements Identified<Long> {
 	public void addStreets(Set<Street> streets) {
 		this.streets = streets;
 		streets.forEach(street -> street.setCity(this));
+	}
+	
+	public Set<Language> getSpokenLanguages() {
+		return spokenLanguages;
+	}
+	
+	public void setSpokenLanguages(Set<Language> spokenLanguages) {
+		this.spokenLanguages = spokenLanguages;
 	}
 	
 	/**

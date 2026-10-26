@@ -78,6 +78,9 @@ public class IndexedAssociationTableManyRelationDescriptor<SRC, TRGT, S extends 
 		
 		private final Supplier<S> collectionFactory;
 		
+		@Nullable
+		private final PropertyMutator<TRGT, SRC> reverseSetter;
+		
 		public InMemoryRelationHolder(Function<SRC, SRCID> idProvider, IndexedAssociationTableManyRelationDescriptor<SRC, TRGT, S, SRCID> manyRelationDescriptor) {
 			this(idProvider, manyRelationDescriptor.getCollectionAccessPoint(), manyRelationDescriptor.getCollectionFactory(), manyRelationDescriptor.getReverseSetter());
 		}
@@ -85,10 +88,11 @@ public class IndexedAssociationTableManyRelationDescriptor<SRC, TRGT, S extends 
 		public InMemoryRelationHolder(Function<SRC, SRCID> idProvider,
 		                              ReadWritePropertyAccessPoint<SRC, S> collectionAccessPoint,
 		                              Supplier<S> collectionFactory,
-		                              PropertyMutator<TRGT, SRC> reverseSetter) {
+		                              @Nullable PropertyMutator<TRGT, SRC> reverseSetter) {
 			this.idProvider = idProvider;
 			this.collectionAccessPoint = collectionAccessPoint;
 			this.collectionFactory = collectionFactory;
+			this.reverseSetter = reverseSetter;
 		}
 		
 		public void addIndex(SRCID leftEntityId, TRGT trgt, int index) {
@@ -115,12 +119,20 @@ public class IndexedAssociationTableManyRelationDescriptor<SRC, TRGT, S extends 
 				CollectionOrderStorage inMemoryCollection = currentSelectedIndexes.get().get(idProvider.apply(src));
 				if (inMemoryCollection != null) {  // inMemoryCollection can be null if there's no associated entity in the database
 					Map<Integer, TRGT> targetPerIndex = inMemoryCollection.targetPerIndex;
+					// TODO: all this should be replaced by a call to the BeanRelationFixer, because it does quite the same,
+					//  however, it hasn't the right generic type (it should get the Collection as 2nd argument).
+					//  Actually the BeanRelationFixer is not used at all which causes some difficulties while debugging
+					//  and make the logic not aligned with other relations.
 					S relationCollection = collectionAccessPoint.get(src);
 					if (relationCollection == null) {
 						relationCollection = collectionFactory.get();
 						collectionAccessPoint.set(src, relationCollection);
 					}
 					relationCollection.addAll(new LinkedList<>(targetPerIndex.values()));
+					// managing bi-directionality
+					if (reverseSetter != null) {
+						relationCollection.forEach(target -> reverseSetter.set(target, src));
+					}
 				}
 			});
 		}

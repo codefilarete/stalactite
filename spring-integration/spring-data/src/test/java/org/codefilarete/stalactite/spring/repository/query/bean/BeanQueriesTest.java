@@ -397,7 +397,7 @@ public class BeanQueriesTest {
 							.map(State::getName))
 					.mapManyToMany(Republic::getLanguages, entityBuilder(Language.class, LONG_TYPE)
 							.mapKey(Language::getId, IdentifierPolicy.<Language, Identifier<Long>>alreadyAssigned(p -> p.getId().setPersisted(), p -> p.getId().isPersisted()))
-							.usingConstructor(Language::new, "id", "code")
+							.usingConstructor(Language::fromCode, "id", "code")
 							.map(Language::getCode).setByConstructor())
 					.build(persistenceContext);
 		}

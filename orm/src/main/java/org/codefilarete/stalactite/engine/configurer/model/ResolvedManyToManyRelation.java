@@ -2,7 +2,9 @@ package org.codefilarete.stalactite.engine.configurer.model;
 
 import java.util.Collection;
 import java.util.function.Supplier;
+import javax.annotation.Nullable;
 
+import org.codefilarete.reflection.PropertyMutator;
 import org.codefilarete.reflection.ReadWritePropertyAccessPoint;
 import org.codefilarete.stalactite.dsl.property.CascadeOptions.RelationMode;
 import org.codefilarete.stalactite.engine.runtime.IndexedAssociationTable;
@@ -35,19 +37,29 @@ public class ResolvedManyToManyRelation<
 	
 	private final AbstractEntity<TRGT, TRGTID, RIGHTTABLE> targetEntity;
 	
+	@Nullable
+	private final PropertyMutator<TRGT, SRC> reverseCombiner;
+	
 	public ResolvedManyToManyRelation(AbstractEntity<TRGT, TRGTID, RIGHTTABLE> targetEntity,
 	                                  ReadWritePropertyAccessPoint<SRC, S> accessor,
 	                                  RelationMode relationMode,
 	                                  boolean fetchSeparately,
 	                                  IntermediaryRelationJoin<LEFTTABLE, RIGHTTABLE, ?, SRCID, TRGTID> join,
 	                                  BeanRelationFixer<SRC, TRGT> beanRelationFixer,
-	                                  Supplier<S> collectionFactory) {
+	                                  Supplier<S> collectionFactory,
+									  @Nullable PropertyMutator<TRGT, SRC> reverseCombiner) {
 		super(accessor, relationMode, fetchSeparately, join, beanRelationFixer, collectionFactory);
 		this.targetEntity = targetEntity;
+		this.reverseCombiner = reverseCombiner;
 	}
 	
 	public AbstractEntity<TRGT, TRGTID, RIGHTTABLE> getTargetEntity() {
 		return targetEntity;
+	}
+	
+	@Nullable
+	public PropertyMutator<TRGT, SRC> getReverseCombiner() {
+		return reverseCombiner;
 	}
 	
 	/**

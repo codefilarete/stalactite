@@ -1,8 +1,8 @@
 package org.codefilarete.stalactite.spring.repository.query;
 
-import javax.sql.DataSource;
 import java.util.IdentityHashMap;
 import java.util.List;
+import javax.sql.DataSource;
 
 import org.codefilarete.reflection.AccessorChain;
 import org.codefilarete.stalactite.dsl.FluentMappings;
@@ -80,7 +80,7 @@ class ProjectionMappingFinderTest {
 						.map(State::getName))
 				.mapManyToMany(Republic::getLanguages, entityBuilder(Language.class, LONG_TYPE)
 						.mapKey(Language::getId, IdentifierPolicy.<Language, Identifier<Long>>alreadyAssigned(p -> p.getId().setPersisted(), p -> p.getId().isPersisted()))
-						.usingConstructor(Language::new, "id", "code")
+						.usingConstructor(Language::fromCode, "id", "code")
 						.map(Language::getCode).setByConstructor()
 				)
 				.build(persistenceContext);

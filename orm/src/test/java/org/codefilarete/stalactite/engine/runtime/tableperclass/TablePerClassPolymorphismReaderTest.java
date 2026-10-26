@@ -21,6 +21,7 @@ import org.codefilarete.stalactite.engine.model.Car;
 import org.codefilarete.stalactite.engine.model.City;
 import org.codefilarete.stalactite.engine.model.Color;
 import org.codefilarete.stalactite.engine.model.Country;
+import org.codefilarete.stalactite.engine.model.Language;
 import org.codefilarete.stalactite.engine.model.Person;
 import org.codefilarete.stalactite.engine.model.Realm;
 import org.codefilarete.stalactite.engine.model.Republic;
@@ -2458,6 +2459,402 @@ class TablePerClassPolymorphismReaderTest {
 					.usingComparator(Comparator.comparing(personPrinter::toString))
 					.withRepresentation(new PartialRepresentation<>(Person.class, personPrinter))
 					.isEqualTo(person2);
+		}
+		
+		@Test
+		@UseCase(relation = @Relation(type = MANY_TO_MANY, polymorphism = TABLE_PER_CLASS, ownership = BY_ASSOCIATION_TABLE, fetch = JOIN))
+		void tablePerClassManyToMany() {
+			PersistenceContext persistenceContext = new PersistenceContext(dataSource, DIALECT);
+			
+			Comparator<Language> languageComparator = Comparator.comparing(v -> v.getId().getDelegate());
+			FluentEntityMappingBuilder<Language, Identifier<Long>> languageBuilder = entityBuilder(Language.class, LONG_TYPE)
+					.mapKey(Language::getId, ALREADY_ASSIGNED)
+					.map(Language::getCode);
+			
+			FluentEntityMappingBuilder<City, Identifier<Long>> cityConfiguration = entityBuilder(City.class, LONG_TYPE)
+					.mapKey(City::getId, StatefulIdentifierAlreadyAssignedIdentifierPolicy.ALREADY_ASSIGNED)
+					.map(City::getName)
+					.mapPolymorphism(PolymorphismPolicy.<City>tablePerClass()
+							.addSubClass(subentityBuilder(Village.class)
+									.map(Village::getBarCount), "V")
+							.addSubClass(subentityBuilder(Town.class)
+									.map(Town::getDiscotecCount), "T")
+					)
+					.mapManyToMany(City::getSpokenLanguages, languageBuilder)
+						.initializeWith(() -> new TreeSet<>(languageComparator))    // only for test stability
+					;
+			
+			AggregateResolver testInstance = new AggregateResolver(persistenceContext);
+			EntityPersister<City, Identifier<Long>> cityPersister = testInstance.resolve(cityConfiguration.getConfiguration());
+			
+			DDLDeployer ddlDeployer = new DDLDeployer(persistenceContext);
+			ddlDeployer.deployDDL();
+			
+			// insert
+			Village grenoble = new Village(42L);
+			grenoble.setName("Grenoble");
+			grenoble.setBarCount(51);
+			Town lyon = new Town(17L);
+			lyon.setDiscotecCount(123);
+			lyon.setName("Lyon");
+			Town paris = new Town(19L);
+			paris.setName("Paris");
+			
+			Language language1 = new Language(1L, "FR");
+			Language language2 = new Language(2L, "EN");
+			grenoble.setSpokenLanguages(Arrays.asTreeSet(languageComparator, language1, language2));
+			
+			Language language3 = new Language(3L, "DE");
+			lyon.setSpokenLanguages(Arrays.asTreeSet(languageComparator, language3));
+			
+			Language language4 = new Language(4L, "ES");
+			Language language5 = new Language(5L, "IT");
+			Language language6 = new Language(6L, "PT");
+			paris.setSpokenLanguages(Arrays.asTreeSet(languageComparator, language4, language5, language6));
+			
+			cityPersister.insert(grenoble, lyon, paris);
+			
+			Set<City> loadedCities = cityPersister.select(grenoble.getId(), lyon.getId(), paris.getId());
+			Map<Identifier<Long>, City> loadedCitiesPerId = Iterables.map(loadedCities, City::getId);
+			City loadedCity1 = loadedCitiesPerId.get(grenoble.getId());
+			City loadedCity2 = loadedCitiesPerId.get(lyon.getId());
+			City loadedCity3 = loadedCitiesPerId.get(paris.getId());
+			
+			// we use a printer to compare our results because entities override equals() which only keep "id" into account
+			// which is far from sufficient for ou checking
+			// Note that we don't use ObjectPrinterBuilder#printerFor because it takes getCities() into account whereas its code is not ready for recursion 
+			ObjectPrinter<Language> languagePrinter = new ObjectPrinterBuilder<Language>()
+					.addProperty(Language::getCode)
+					.build();
+			ObjectPrinter<City> cityPrinter = new ObjectPrinterBuilder<City>()
+					.addProperty(City::getId)
+					.addProperty(City::getName)
+					.addProperty(City::getSpokenLanguages, Language.class)
+					.withPrinter(AbstractIdentifier.class, chain(AbstractIdentifier::getDelegate, String::valueOf))
+					.withPrinter(Language.class, languagePrinter::toString)
+					.build();
+			
+			assertThat(loadedCity1)
+					.usingComparator(Comparator.comparing(cityPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+					.isEqualTo(grenoble);
+			
+			assertThat(loadedCity2)
+					.usingComparator(Comparator.comparing(cityPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+					.isEqualTo(lyon);
+			
+			assertThat(loadedCity3)
+					.usingComparator(Comparator.comparing(cityPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+					.isEqualTo(paris);
+		}
+		
+		@Test
+		@UseCase(relation = @Relation(type = MANY_TO_MANY, polymorphism = TABLE_PER_CLASS, ownership = BY_ASSOCIATION_TABLE, fetch = SEPARATE_QUERY))
+		void tablePerClassManyToMany_fetchSeparately() {
+			PersistenceContext persistenceContext = new PersistenceContext(dataSource, DIALECT);
+			
+			Comparator<Language> languageComparator = Comparator.comparing(v -> v.getId().getDelegate());
+			FluentEntityMappingBuilder<Language, Identifier<Long>> languageBuilder = entityBuilder(Language.class, LONG_TYPE)
+					.mapKey(Language::getId, ALREADY_ASSIGNED)
+					.map(Language::getCode);
+			
+			FluentEntityMappingBuilder<City, Identifier<Long>> cityConfiguration = entityBuilder(City.class, LONG_TYPE)
+					.mapKey(City::getId, StatefulIdentifierAlreadyAssignedIdentifierPolicy.ALREADY_ASSIGNED)
+					.map(City::getName)
+					.mapPolymorphism(PolymorphismPolicy.<City>tablePerClass()
+							.addSubClass(subentityBuilder(Village.class)
+									.map(Village::getBarCount), "V")
+							.addSubClass(subentityBuilder(Town.class)
+									.map(Town::getDiscotecCount), "T")
+					)
+					.mapManyToMany(City::getSpokenLanguages, languageBuilder)
+						.fetchSeparately()
+						.initializeWith(() -> new TreeSet<>(languageComparator))    // only for test stability
+					;
+			
+			AggregateResolver testInstance = new AggregateResolver(persistenceContext);
+			EntityPersister<City, Identifier<Long>> cityPersister = testInstance.resolve(cityConfiguration.getConfiguration());
+			
+			DDLDeployer ddlDeployer = new DDLDeployer(persistenceContext);
+			ddlDeployer.deployDDL();
+			
+			// insert
+			Village grenoble = new Village(42L);
+			grenoble.setName("Grenoble");
+			grenoble.setBarCount(51);
+			Town lyon = new Town(17L);
+			lyon.setDiscotecCount(123);
+			lyon.setName("Lyon");
+			Town paris = new Town(19L);
+			paris.setName("Paris");
+			
+			Language language1 = new Language(1L, "FR");
+			Language language2 = new Language(2L, "EN");
+			grenoble.setSpokenLanguages(Arrays.asTreeSet(languageComparator, language1, language2));
+			
+			Language language3 = new Language(3L, "DE");
+			lyon.setSpokenLanguages(Arrays.asTreeSet(languageComparator, language3));
+			
+			Language language4 = new Language(4L, "ES");
+			Language language5 = new Language(5L, "IT");
+			Language language6 = new Language(6L, "PT");
+			paris.setSpokenLanguages(Arrays.asTreeSet(languageComparator, language4, language5, language6));
+			
+			cityPersister.insert(grenoble, lyon, paris);
+			
+			Set<City> loadedCities = cityPersister.select(grenoble.getId(), lyon.getId(), paris.getId());
+			Map<Identifier<Long>, City> loadedCitiesPerId = Iterables.map(loadedCities, City::getId);
+			City loadedCity1 = loadedCitiesPerId.get(grenoble.getId());
+			City loadedCity2 = loadedCitiesPerId.get(lyon.getId());
+			City loadedCity3 = loadedCitiesPerId.get(paris.getId());
+			
+			// we use a printer to compare our results because entities override equals() which only keep "id" into account
+			// which is far from sufficient for ou checking
+			// Note that we don't use ObjectPrinterBuilder#printerFor because it takes getCities() into account whereas its code is not ready for recursion 
+			ObjectPrinter<Language> languagePrinter = new ObjectPrinterBuilder<Language>()
+					.addProperty(Language::getCode)
+					.build();
+			ObjectPrinter<City> cityPrinter = new ObjectPrinterBuilder<City>()
+					.addProperty(City::getId)
+					.addProperty(City::getName)
+					.addProperty(City::getSpokenLanguages, Language.class)
+					.withPrinter(AbstractIdentifier.class, chain(AbstractIdentifier::getDelegate, String::valueOf))
+					.withPrinter(Language.class, languagePrinter::toString)
+					.build();
+			
+			assertThat(loadedCity1)
+					.usingComparator(Comparator.comparing(cityPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+					.isEqualTo(grenoble);
+			
+			assertThat(loadedCity2)
+					.usingComparator(Comparator.comparing(cityPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+					.isEqualTo(lyon);
+			
+			assertThat(loadedCity3)
+					.usingComparator(Comparator.comparing(cityPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+					.isEqualTo(paris);
+		}
+		
+		@Test
+		@UseCase(relation = @Relation(type = MANY_TO_MANY, polymorphism = TABLE_PER_CLASS, ownership = BY_ASSOCIATION_TABLE, fetch = JOIN))
+		void tablePerClassManyToMany_indexed() {
+			PersistenceContext persistenceContext = new PersistenceContext(dataSource, DIALECT);
+			
+			FluentEntityMappingBuilder<Language, Identifier<Long>> languageBuilder = entityBuilder(Language.class, LONG_TYPE)
+					.mapKey(Language::getId, ALREADY_ASSIGNED)
+					.map(Language::getCode);
+			
+			Comparator<City> cityComparator = Comparator.comparing(City::getName);
+			FluentEntityMappingBuilder<City, Identifier<Long>> cityConfiguration = entityBuilder(City.class, LONG_TYPE)
+					.mapKey(City::getId, StatefulIdentifierAlreadyAssignedIdentifierPolicy.ALREADY_ASSIGNED)
+					.map(City::getName)
+					.mapPolymorphism(PolymorphismPolicy.<City>tablePerClass()
+							.addSubClass(subentityBuilder(Village.class)
+									.map(Village::getBarCount), "V")
+							.addSubClass(subentityBuilder(Town.class)
+									.map(Town::getDiscotecCount), "T")
+					)
+					.mapManyToMany(City::getSpokenLanguages, languageBuilder)
+						.indexed()
+						.initializeWith(KeepOrderSet::new)	// to be coherent with indexed nature of the relation
+						.reverselySetBy(Language::addCity)
+						.reverselyInitializeWith(() -> new TreeSet<>(cityComparator))	// only for test stability
+					;
+			
+			AggregateResolver testInstance = new AggregateResolver(persistenceContext);
+			EntityPersister<City, Identifier<Long>> cityPersister = testInstance.resolve(cityConfiguration.getConfiguration());
+			
+			DDLDeployer ddlDeployer = new DDLDeployer(persistenceContext);
+			ddlDeployer.deployDDL();
+			
+			// insert
+			Village grenoble = new Village(42L);
+			grenoble.setName("Grenoble");
+			grenoble.setBarCount(51);
+			Town lyon = new Town(17L);
+			lyon.setDiscotecCount(123);
+			lyon.setName("Lyon");
+			Town paris = new Town(19L);
+			paris.setName("Paris");
+			
+			Language fr = new Language(1L, "FR");
+			Language en = new Language(2L, "EN");
+			List<Language> languages1 = Arrays.asList(fr, en);
+			Collections.shuffle(languages1);
+			grenoble.setSpokenLanguages(new KeepOrderSet<>(languages1));
+			
+			Language es = new Language(3L, "ES");
+			List<Language> languages2 = Arrays.asList(es);
+			Collections.shuffle(languages2);
+			lyon.setSpokenLanguages(new KeepOrderSet<>(languages2));
+			
+			List<Language> languages3 = Arrays.asList(fr, en, es);;
+			Collections.shuffle(languages3);
+			paris.setSpokenLanguages(new KeepOrderSet<>(languages3));
+			
+			cityPersister.insert(grenoble, lyon, paris);
+			
+			Set<City> loadedCities = cityPersister.select(grenoble.getId(), lyon.getId(), paris.getId());
+			Map<Identifier<Long>, City> loadedCitiesPerId = Iterables.map(loadedCities, City::getId);
+			City loadedCity1 = loadedCitiesPerId.get(grenoble.getId());
+			City loadedCity2 = loadedCitiesPerId.get(lyon.getId());
+			City loadedCity3 = loadedCitiesPerId.get(paris.getId());
+			
+			// we use a printer to compare our results because entities override equals() which only keep "id" into account
+			// which is far from sufficient for ou checking
+			// Note that we don't use ObjectPrinterBuilder#printerFor because it takes getCities() into account whereas its code is not ready for recursion
+			ObjectPrinter<City> cityIdPrinter = new ObjectPrinterBuilder<City>()
+					.addProperty(City::getName)
+					.build();
+			ObjectPrinter<Language> languagePrinter = new ObjectPrinterBuilder<Language>()
+					.addProperty(Language::getCode)
+					.addProperty(Language::getCities, City.class)
+					.withPrinter(City.class, cityIdPrinter::toString)
+					.build();
+			ObjectPrinter<City> cityPrinter = new ObjectPrinterBuilder<City>()
+					.addProperty(City::getId)
+					.addProperty(City::getName)
+					.addProperty(City::getSpokenLanguages, Language.class)
+					.withPrinter(AbstractIdentifier.class, chain(AbstractIdentifier::getDelegate, String::valueOf))
+					.withPrinter(Language.class, languagePrinter::toString)
+					.build();
+			
+			// We comply with the reverselySetBy() contract by setting the cities of the languages to the cities that speak them
+			languages1.forEach(l -> {
+				if (l.getCities() == null) {
+					l.setCities(new TreeSet<>(cityComparator));
+				}
+				l.addCity(grenoble);
+			});
+			languages2.forEach(l -> {
+				if (l.getCities() == null) {
+					l.setCities(new TreeSet<>(cityComparator));
+				}
+				l.addCity(lyon);
+			});
+			languages3.forEach(l -> {
+				if (l.getCities() == null) {
+					l.setCities(new TreeSet<>(cityComparator));
+				}
+				l.addCity(paris);
+			});
+			
+			
+			assertThat(loadedCity1)
+					.usingComparator(Comparator.comparing(cityPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+					.isEqualTo(grenoble);
+			
+			assertThat(loadedCity2)
+					.usingComparator(Comparator.comparing(cityPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+					.isEqualTo(lyon);
+			
+			assertThat(loadedCity3)
+					.usingComparator(Comparator.comparing(cityPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+					.isEqualTo(paris);
+		}
+		
+		@Test
+		@UseCase(relation = @Relation(type = MANY_TO_MANY, polymorphism = TABLE_PER_CLASS, ownership = BY_ASSOCIATION_TABLE, fetch = JOIN))
+		void tablePerClassManyToMany_indexed_fetchSeparately() {
+			PersistenceContext persistenceContext = new PersistenceContext(dataSource, DIALECT);
+			
+			FluentEntityMappingBuilder<Language, Identifier<Long>> languageBuilder = entityBuilder(Language.class, LONG_TYPE)
+					.mapKey(Language::getId, ALREADY_ASSIGNED)
+					.map(Language::getCode);
+			
+			FluentEntityMappingBuilder<City, Identifier<Long>> cityConfiguration = entityBuilder(City.class, LONG_TYPE)
+					.mapKey(City::getId, StatefulIdentifierAlreadyAssignedIdentifierPolicy.ALREADY_ASSIGNED)
+					.map(City::getName)
+					.mapPolymorphism(PolymorphismPolicy.<City>tablePerClass()
+							.addSubClass(subentityBuilder(Village.class)
+									.map(Village::getBarCount), "V")
+							.addSubClass(subentityBuilder(Town.class)
+									.map(Town::getDiscotecCount), "T")
+					)
+					.mapManyToMany(City::getSpokenLanguages, languageBuilder)
+						.indexed()
+						.initializeWith(KeepOrderSet::new)	// to be coherent with indexed nature of the relation
+						.fetchSeparately()
+					;
+			
+			AggregateResolver testInstance = new AggregateResolver(persistenceContext);
+			EntityPersister<City, Identifier<Long>> cityPersister = testInstance.resolve(cityConfiguration.getConfiguration());
+			
+			DDLDeployer ddlDeployer = new DDLDeployer(persistenceContext);
+			ddlDeployer.deployDDL();
+			
+			// insert
+			Village grenoble = new Village(42L);
+			grenoble.setName("Grenoble");
+			grenoble.setBarCount(51);
+			Town lyon = new Town(17L);
+			lyon.setDiscotecCount(123);
+			lyon.setName("Lyon");
+			Town paris = new Town(19L);
+			paris.setName("Paris");
+			
+			Language language1 = new Language(1L, "FR");
+			Language language2 = new Language(2L, "EN");
+			List<Language> languages1 = Arrays.asList(language1, language2);
+			Collections.shuffle(languages1);
+			grenoble.setSpokenLanguages(new KeepOrderSet<>(languages1));
+			
+			Language language3 = new Language(3L, "DE");
+			List<Language> languages2 = Arrays.asList(language3);
+			Collections.shuffle(languages2);
+			lyon.setSpokenLanguages(new KeepOrderSet<>(languages2));
+			
+			Language language4 = new Language(4L, "ES");
+			Language language5 = new Language(5L, "IT");
+			Language language6 = new Language(6L, "PT");
+			List<Language> languages3 = Arrays.asList(language4, language5, language6);;
+			Collections.shuffle(languages3);
+			paris.setSpokenLanguages(new KeepOrderSet<>(languages3));
+			
+			cityPersister.insert(grenoble, lyon, paris);
+			
+			Set<City> loadedCities = cityPersister.select(grenoble.getId(), lyon.getId(), paris.getId());
+			Map<Identifier<Long>, City> loadedCitiesPerId = Iterables.map(loadedCities, City::getId);
+			City loadedCity1 = loadedCitiesPerId.get(grenoble.getId());
+			City loadedCity2 = loadedCitiesPerId.get(lyon.getId());
+			City loadedCity3 = loadedCitiesPerId.get(paris.getId());
+			
+			// we use a printer to compare our results because entities override equals() which only keep "id" into account
+			// which is far from sufficient for ou checking
+			// Note that we don't use ObjectPrinterBuilder#printerFor because it takes getCities() into account whereas its code is not ready for recursion 
+			ObjectPrinter<Language> languagePrinter = new ObjectPrinterBuilder<Language>()
+					.addProperty(Language::getCode)
+					.build();
+			ObjectPrinter<City> cityPrinter = new ObjectPrinterBuilder<City>()
+					.addProperty(City::getId)
+					.addProperty(City::getName)
+					.addProperty(City::getSpokenLanguages, Language.class)
+					.withPrinter(AbstractIdentifier.class, chain(AbstractIdentifier::getDelegate, String::valueOf))
+					.withPrinter(Language.class, languagePrinter::toString)
+					.build();
+			
+			assertThat(loadedCity1)
+					.usingComparator(Comparator.comparing(cityPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+					.isEqualTo(grenoble);
+			
+			assertThat(loadedCity2)
+					.usingComparator(Comparator.comparing(cityPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+					.isEqualTo(lyon);
+			
+			assertThat(loadedCity3)
+					.usingComparator(Comparator.comparing(cityPrinter::toString))
+					.withRepresentation(new PartialRepresentation<>(City.class, cityPrinter))
+					.isEqualTo(paris);
 		}
 	}
 	

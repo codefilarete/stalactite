@@ -211,7 +211,8 @@ public class ManyToManyMetadataResolver {
 						manyToMany.isFetchedSeparately(),
 						(IntermediaryRelationJoin) join,
 						relationFixer,
-						collectionFactory
+						collectionFactory,
+						reverseCombiner
 				);
 		source.addRelation(entitiesLink);
 		
