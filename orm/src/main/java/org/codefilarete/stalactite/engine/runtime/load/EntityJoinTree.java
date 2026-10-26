@@ -280,7 +280,7 @@ public class EntityJoinTree<C, I> {
 																				 Key<T1, ID> leftJoinColumn,
 																				 Key<T2, ID> rightJoinColumn,
 																				 JoinType joinType,
-																				 Set<Selectable<?>> selectableColumns) {
+																				 Set<? extends Selectable<?>> selectableColumns) {
 		return this.addJoin(leftStrategyName, parent -> new MergeJoinNode<>((JoinNode<?, T1>) parent,
 				leftJoinColumn, rightJoinColumn, joinType,
 				null, entityMerger, selectableColumns));

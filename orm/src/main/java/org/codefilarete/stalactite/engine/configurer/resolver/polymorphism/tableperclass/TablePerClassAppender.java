@@ -228,7 +228,8 @@ public class TablePerClassAppender {
 								 TablePerClassPolymorphismReader<TRGT, TRGTID, RIGHTTABLE, SUBTRGT> targetReader,
 								 String mountPoint,
 								 BiFunction<Function<ColumnedRow, TRGTID>, Set<? extends Selectable<?>>, EntityMerger<SRC>> relationIdsHolderFactory,
-								 KeyMapping<LEFTTABLE, RIGHTTABLE, JOINID> join) {
+								 KeyMapping<LEFTTABLE, RIGHTTABLE, JOINID> join,
+								 Set<Column<RIGHTTABLE, ?>> additionalColumnsToSelect) {
 		
 		TablePerClassUnion<SUBTRGT, TRGTID> union = targetReader.getTablePerClassUnion();
 		PseudoTable pseudoTable = union.asPseudoTable(targetReader.getClassToPersist().getSimpleName());

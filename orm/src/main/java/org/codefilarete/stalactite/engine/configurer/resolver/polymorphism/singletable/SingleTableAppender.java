@@ -79,7 +79,8 @@ public class SingleTableAppender {
 								 SingleTablePolymorphismReader<TRGT, TRGTID, RIGHTTABLE, ?, ?> targetReader,
 								 String mountPoint,
 								 BiFunction<Function<ColumnedRow, TRGTID>, Set<? extends Selectable<?>>, EntityMerger<SRC>> relationIdsHolderFactory,
-								 KeyMapping<LEFTTABLE, RIGHTTABLE, JOINID> join) {
+								 KeyMapping<LEFTTABLE, RIGHTTABLE, JOINID> join,
+								 Set<Column<RIGHTTABLE, ?>> additionalColumnsToSelect) {
 		
 		return aggregateTree.addMergeJoin(mountPoint,
 				relationIdsHolderFactory.apply(
@@ -88,6 +89,7 @@ public class SingleTableAppender {
 				),
 				join.getSourceKey(),
 				join.getReferencedKey(),
-				OUTER);
+				OUTER,
+				additionalColumnsToSelect);
 	}
 }

@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import javax.annotation.Nullable;
 
+import org.codefilarete.stalactite.query.api.QualifiedSelectable;
 import org.codefilarete.stalactite.query.api.Selectable;
 import org.codefilarete.stalactite.sql.statement.SQLStatement.BindingException;
 import org.codefilarete.stalactite.sql.statement.binder.ParameterBinderIndex;
@@ -89,7 +90,10 @@ public class ColumnedRowIterator extends ResultSetIterator<ColumnedRow> {
 					alias = aliases.get(column);
 					if (alias == null) {
 						// This is more for debugging purpose than for a real production goal, may be removed later
-						throw new IllegalArgumentException("Can't find alias for column '" + column.getExpression() + "' in row entries " + aliases.keySet() + "."
+						String columnFootprint = column instanceof QualifiedSelectable
+								? ((QualifiedSelectable<?, ?>) column).getOwner().getAbsoluteName() + "." + column.getExpression()
+								: column.getExpression();
+						throw new IllegalArgumentException("Can't find alias for column '" + columnFootprint + "' in row entries " + aliases.keySet() + "."
 						+ " Please ensure your declared the column in the select clause.");
 					}
 				}

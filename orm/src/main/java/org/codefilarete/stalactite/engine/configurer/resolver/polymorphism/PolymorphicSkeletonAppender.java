@@ -21,6 +21,7 @@ import org.codefilarete.stalactite.engine.runtime.load.EntityMerger;
 import org.codefilarete.stalactite.engine.runtime.singletable.SingleTablePolymorphismReader;
 import org.codefilarete.stalactite.engine.runtime.tableperclass.TablePerClassPolymorphismReader;
 import org.codefilarete.stalactite.query.api.Selectable;
+import org.codefilarete.stalactite.sql.ddl.structure.Column;
 import org.codefilarete.stalactite.sql.ddl.structure.KeyMapping;
 import org.codefilarete.stalactite.sql.ddl.structure.Table;
 import org.codefilarete.stalactite.sql.result.ColumnedRow;
@@ -86,17 +87,18 @@ public class PolymorphicSkeletonAppender {
 								 ConfiguredEntityReader<TRGT, TRGTID, RIGHTTABLE> targetReader,
 								 String mountPoint,
 								 BiFunction<Function<ColumnedRow, TRGTID>, Set<? extends Selectable<?>>, EntityMerger<SRC>> relationIdsHolderFactory,
-								 KeyMapping<LEFTTABLE, RIGHTTABLE, JOINID> join) {
+								 KeyMapping<LEFTTABLE, RIGHTTABLE, JOINID> join,
+								 Set<Column<RIGHTTABLE, ?>> additionalColumnsToSelect) {
 		String result = null;
 		if (polymorphism instanceof SingleTablePolymorphism) {
 			SingleTablePolymorphismReader<TRGT, TRGTID, RIGHTTABLE, Object, ?> persisterAsSingleTable = (SingleTablePolymorphismReader<TRGT, TRGTID, RIGHTTABLE, Object, ?>) targetReader;
-			result = singleTableAppender.appendForSeparateLoad(aggregateTree, persisterAsSingleTable, mountPoint, relationIdsHolderFactory, join);
+			result = singleTableAppender.appendForSeparateLoad(aggregateTree, persisterAsSingleTable, mountPoint, relationIdsHolderFactory, join, additionalColumnsToSelect);
 		} else if (polymorphism instanceof TablePerClassPolymorphism) {
 			TablePerClassPolymorphismReader<TRGT, TRGTID, RIGHTTABLE, ?> persisterAsTablePerClass = (TablePerClassPolymorphismReader<TRGT, TRGTID, RIGHTTABLE, ?>) targetReader;
-			result = tablePerClassAppender.appendForSeparateLoad(aggregateTree, persisterAsTablePerClass, mountPoint, relationIdsHolderFactory, join);
+			result = tablePerClassAppender.appendForSeparateLoad(aggregateTree, persisterAsTablePerClass, mountPoint, relationIdsHolderFactory, join, additionalColumnsToSelect);
 		} else if (polymorphism instanceof JoinTablePolymorphism) {
 			JoinTablePolymorphismReader<TRGT, TRGTID, RIGHTTABLE, ?> persisterAsJoinTable = (JoinTablePolymorphismReader<TRGT, TRGTID, RIGHTTABLE, ?>) targetReader;
-			result = joinTableAppender.appendForSeparateLoad(aggregateTree, persisterAsJoinTable, mountPoint, relationIdsHolderFactory, join);
+			result = joinTableAppender.appendForSeparateLoad(aggregateTree, persisterAsJoinTable, mountPoint, relationIdsHolderFactory, join, additionalColumnsToSelect);
 		}
 		return result;
 	}

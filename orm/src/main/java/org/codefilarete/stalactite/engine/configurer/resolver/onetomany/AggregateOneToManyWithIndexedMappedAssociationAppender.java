@@ -30,6 +30,7 @@ import org.codefilarete.stalactite.sql.ddl.structure.Column;
 import org.codefilarete.stalactite.sql.ddl.structure.KeyMapping;
 import org.codefilarete.stalactite.sql.ddl.structure.Table;
 import org.codefilarete.stalactite.sql.result.ColumnedRow;
+import org.codefilarete.tool.collection.Collections;
 import org.codefilarete.tool.collection.KeepOrderSet;
 
 import static org.codefilarete.stalactite.engine.runtime.load.EntityJoinTree.JoinType.OUTER;
@@ -152,11 +153,15 @@ public class AggregateOneToManyWithIndexedMappedAssociationAppender {
 		// the target entity is joined onto the loader's tree so that association records and target entities are
 		// loaded by one and only one query. Entities are gathered in memory to be sewn onto their owner afterward,
 		// since the owner is not part of that query.
+		ThreadLocalIndexedRelationStorage<SRC, TRGTID> current2PhasesLoadContext = new ThreadLocalIndexedRelationStorage<>();
 		if (relation.getTargetEntity() instanceof PolymorphicEntity) {
-			ThreadLocalIndexedRelationStorage<SRC, TRGTID> current2PhasesLoadContext = new ThreadLocalIndexedRelationStorage<>();
 			
 			EntityPolymorphism<TRGT, Object> polymorphism = ((PolymorphicEntity<TRGT, Object, RIGHTTABLE>) relation.getTargetEntity()).getPolymorphism();
 			
+			Set<Column<RIGHTTABLE, ?>> columnsToSelect = Collections.cat(HashSet::new,
+					targetReader.<RIGHTTABLE>getMainTable().getPrimaryKey().getColumns(),
+					join.getRightKey().getColumns(),
+					java.util.Collections.singleton(indexingColumn));
 			polymorphicSkeletonAppender.appendForSeparateLoad(
 					aggregateTree,
 					polymorphism,
@@ -166,7 +171,8 @@ public class AggregateOneToManyWithIndexedMappedAssociationAppender {
 							selectables,
 							current2PhasesLoadContext,
 							row -> row.get(indexingColumn)),
-					new KeyMapping<>(join.getLeftKey(), join.getRightKey()));
+					new KeyMapping<>(join.getLeftKey(), join.getRightKey()),
+					columnsToSelect);
 			
 			sourceReader.addSelectListener(new SecondPhaseIndexedManyRelationSelectListener<>(
 					current2PhasesLoadContext,
@@ -175,8 +181,6 @@ public class AggregateOneToManyWithIndexedMappedAssociationAppender {
 					relation.getRelationFixer()::apply
 			));
 		} else {
-			ThreadLocalIndexedRelationStorage<SRC, TRGTID> current2PhasesLoadContext = new ThreadLocalIndexedRelationStorage<>();
-			
 			// here is the logic below :
 			// - we collect the SRC-Index-TRGTID on the join: see FirstPhaseIndexedManyRelationLoader usage hereafter
 			// - then we trigger the target entities collect on the afterSelect of the source, which can apply the relation

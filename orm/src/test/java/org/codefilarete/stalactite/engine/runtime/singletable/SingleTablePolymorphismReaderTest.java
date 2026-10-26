@@ -58,7 +58,6 @@ import static org.codefilarete.stalactite.dsl.FluentMappings.embeddableBuilder;
 import static org.codefilarete.stalactite.dsl.FluentMappings.entityBuilder;
 import static org.codefilarete.stalactite.dsl.FluentMappings.subentityBuilder;
 import static org.codefilarete.stalactite.engine.runtime.test.UseCase.Polymorphism.SINGLE_TABLE;
-import static org.codefilarete.stalactite.engine.runtime.test.UseCase.Polymorphism.TABLE_PER_CLASS;
 import static org.codefilarete.stalactite.engine.runtime.test.UseCase.Relation.Fetch.JOIN;
 import static org.codefilarete.stalactite.engine.runtime.test.UseCase.Relation.Fetch.SEPARATE_QUERY;
 import static org.codefilarete.stalactite.engine.runtime.test.UseCase.Relation.RelationOwnership.BY_ASSOCIATION_TABLE;
@@ -822,7 +821,7 @@ class SingleTablePolymorphismReaderTest {
 		}
 		
 		@Test
-		@UseCase(relation = @Relation(type = MANY_TO_MANY, polymorphism = TABLE_PER_CLASS, fetch = JOIN))
+		@UseCase(relation = @Relation(type = MANY_TO_MANY, polymorphism = SINGLE_TABLE, fetch = JOIN))
 		void manyToSingleTableMany_indexed() {
 			PersistenceContext persistenceContext = new PersistenceContext(dataSource, DIALECT);
 			

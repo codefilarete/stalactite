@@ -21,6 +21,7 @@ import org.codefilarete.stalactite.engine.runtime.load.MergeJoinNode;
 import org.codefilarete.stalactite.engine.runtime.load.PolymorphicMergeJoinRowConsumer;
 import org.codefilarete.stalactite.mapping.EntityMapping;
 import org.codefilarete.stalactite.query.api.Selectable;
+import org.codefilarete.stalactite.sql.ddl.structure.Column;
 import org.codefilarete.stalactite.sql.ddl.structure.KeyMapping;
 import org.codefilarete.stalactite.sql.ddl.structure.Table;
 import org.codefilarete.stalactite.sql.result.ColumnedRow;
@@ -106,12 +107,14 @@ public class JoinTableAppender {
 								 JoinTablePolymorphismReader<TRGT, TRGTID, RIGHTTABLE, ?> targetReader,
 								 String mountPoint,
 								 BiFunction<Function<ColumnedRow, TRGTID>, Set<? extends Selectable<?>>, EntityMerger<SRC>> relationIdsHolderFactory,
-								 KeyMapping<LEFTTABLE, RIGHTTABLE, JOINID> join) {
+								 KeyMapping<LEFTTABLE, RIGHTTABLE, JOINID> join,
+								 Set<Column<RIGHTTABLE, ?>> additionalColumnsToSelect) {
 		
 		return aggregateTree.addMergeJoin(mountPoint,
 				relationIdsHolderFactory.apply(targetReader.getMapping().getIdMapping().getIdentifierAssembler()::assemble, targetReader.getMapping().getSelectableColumns()),
 				join.getSourceKey(),
 				join.getReferencedKey(),
-				OUTER);
+				OUTER,
+				additionalColumnsToSelect);
 	}
 }

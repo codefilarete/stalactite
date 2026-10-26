@@ -38,7 +38,7 @@ public class MergeJoinNode<C, T1 extends Fromable, T2 extends Fromable, I> exten
 						 JoinType joinType,
 						 @Nullable String tableAlias,
 						 EntityMerger<C> merger,
-						 Set<Selectable<?>> selectableColumns) {
+						 Set<? extends Selectable<?>> selectableColumns) {
 		super(parent, leftJoinColumn, rightJoinColumn, joinType, selectableColumns, tableAlias);
 		this.merger = merger;
 	}

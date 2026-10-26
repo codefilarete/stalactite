@@ -250,7 +250,8 @@ public class AggregateOneToManyWithIndexedAssociationTableAppender {
 							row -> EntityTreeInflater.currentContext()
 									.getDecoder(associationJoinNode)
 									.get(associationTable.getIndexColumn())),
-					new KeyMapping<>(join.getRightAssociationKey(), join.getRightKey()));
+					new KeyMapping<>(join.getRightAssociationKey(), join.getRightKey()),
+					join.getRightKey().getColumns());
 		} else {
 			Function<ColumnedRow, TRGTID> associationTableRecordAssembler = row -> {
 				AssociationRecord associationRecord = associationRecordMapping.getIdMapping().getIdentifierAssembler().assemble(row);
