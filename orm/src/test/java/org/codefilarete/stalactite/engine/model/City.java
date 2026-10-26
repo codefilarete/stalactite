@@ -21,9 +21,11 @@ public class City implements Identified<Long> {
 	
 	private Country country;
 	
-	private Set<Person> persons;
+	private Set<Person> inhabitants;
 	
 	private State state;
+	
+	private Set<Street> streets;
 	
 	public City() {
 	}
@@ -102,12 +104,12 @@ public class City implements Identified<Long> {
 		this.country = country;
 	}
 	
-	public Set<Person> getPersons() {
-		return persons;
+	public Set<Person> getInhabitants() {
+		return inhabitants;
 	}
 	
-	public void setPersons(Set<Person> persons) {
-		this.persons = persons;
+	public void setInhabitants(Set<Person> inhabitants) {
+		this.inhabitants = inhabitants;
 	}
 	
 	public State getState() {
@@ -116,6 +118,23 @@ public class City implements Identified<Long> {
 	
 	public void setState(State state) {
 		this.state = state;
+	}
+	
+	public Set<Street> getStreets() {
+		return streets;
+	}
+	
+	public void setStreets(Set<Street> streets) {
+		this.streets = streets;
+	}
+	
+	/**
+	 * As a difference with {@link #setStreets(Set)}, this method also sets the city of each street to this city.
+	 * @param streets the streets to add to this city
+	 */
+	public void addStreets(Set<Street> streets) {
+		this.streets = streets;
+		streets.forEach(street -> street.setCity(this));
 	}
 	
 	/**

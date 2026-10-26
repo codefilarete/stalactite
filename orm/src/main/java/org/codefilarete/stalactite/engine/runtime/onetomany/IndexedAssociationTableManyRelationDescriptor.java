@@ -114,13 +114,13 @@ public class IndexedAssociationTableManyRelationDescriptor<SRC, TRGT, S extends 
 			result.forEach(src -> {
 				CollectionOrderStorage inMemoryCollection = currentSelectedIndexes.get().get(idProvider.apply(src));
 				if (inMemoryCollection != null) {  // inMemoryCollection can be null if there's no associated entity in the database
-					Map<Integer, TRGT> targetIdPerId = inMemoryCollection.targetPerIndex;
+					Map<Integer, TRGT> targetPerIndex = inMemoryCollection.targetPerIndex;
 					S relationCollection = collectionAccessPoint.get(src);
 					if (relationCollection == null) {
 						relationCollection = collectionFactory.get();
 						collectionAccessPoint.set(src, relationCollection);
 					}
-					relationCollection.addAll(new LinkedList<>(targetIdPerId.values()));
+					relationCollection.addAll(new LinkedList<>(targetPerIndex.values()));
 				}
 			});
 		}

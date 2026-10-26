@@ -316,11 +316,11 @@ public class EntityJoinTree<C, I> {
 	 * @param <JOINTYPE> type of joined values
 	 * @return the name of the created join, to be used as a key for other joins (through this method {@code leftStrategyName} argument)
 	 */
-	public <T1 extends Table<T1>, T2 extends Table<T2>, JOINTYPE> String addPassiveJoin(String leftStrategyName,
-																						Key<T1, JOINTYPE> leftJoinColumn,
-																						Key<T2, JOINTYPE> rightJoinColumn,
-																						JoinType joinType,
-																						Set<? extends QualifiedSelectable<T2, ?>> columnsToSelect) {
+	public <T1 extends Fromable, T2 extends Table<T2>, JOINTYPE> String addPassiveJoin(String leftStrategyName,
+																					   Key<T1, JOINTYPE> leftJoinColumn,
+																					   Key<T2, JOINTYPE> rightJoinColumn,
+																					   JoinType joinType,
+																					   Set<? extends QualifiedSelectable<T2, ?>> columnsToSelect) {
 		return this.addJoin(leftStrategyName, parent -> {
 			Key<T1, JOINTYPE> projectedLeftKey = mimicKey(leftJoinColumn, (T1) parent.getTable());
 			return new PassiveJoinNode<C, T1, T2, JOINTYPE>((JoinNode<?, T1>) (JoinNode) parent,
@@ -329,12 +329,12 @@ public class EntityJoinTree<C, I> {
 		});
 	}
 	
-	public <T1 extends Table<T1>, T2 extends Table<T2>, JOINTYPE> String addPassiveJoin(String leftStrategyName,
-																						Key<T1, JOINTYPE> leftJoinColumn,
-																						Key<T2, JOINTYPE> rightJoinColumn,
-																						JoinType joinType,
-																						Set<? extends Selectable<?>> columnsToSelect,
-																						EntityTreeJoinNodeConsumptionListener<C> consumptionListener) {
+	public <T1 extends Fromable, T2 extends Table<T2>, JOINTYPE> String addPassiveJoin(String leftStrategyName,
+																					   Key<T1, JOINTYPE> leftJoinColumn,
+																					   Key<T2, JOINTYPE> rightJoinColumn,
+																					   JoinType joinType,
+																					   Set<? extends Selectable<?>> columnsToSelect,
+																					   EntityTreeJoinNodeConsumptionListener<C> consumptionListener) {
 		return this.addJoin(leftStrategyName, parent -> {
 			Key<T1, JOINTYPE> projectedLeftKey = mimicKey(leftJoinColumn, (T1) parent.getTable());
 			return new PassiveJoinNode<C, T1, T2, JOINTYPE>((JoinNode<?, T1>) (JoinNode) parent,

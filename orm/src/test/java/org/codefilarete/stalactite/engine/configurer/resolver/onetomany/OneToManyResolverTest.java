@@ -119,7 +119,7 @@ public class OneToManyResolverTest {
 				.mapKey(City::getId, ALREADY_ASSIGNED)
 				.map(City::getName)
 				.mapOneToOne(City::getState, stateConfiguration)
-				.mapOneToMany(City::getPersons, personMappingBuilder)
+				.mapOneToMany(City::getInhabitants, personMappingBuilder)
 					.initializeWith(HashSet::new);
 		
 		FluentEntityMappingBuilder<Country, Identifier<Long>> countryPersisterBuilder = FluentMappings.entityBuilder(Country.class, LONG_TYPE)
@@ -159,7 +159,7 @@ public class OneToManyResolverTest {
 		LongProvider personIdProvider = new LongProvider();
 		Person someone1 = new Person(personIdProvider.giveNewIdentifier());
 		someone1.setName("dummy person 1");
-		paris.setPersons(Arrays.asHashSet(someone1));
+		paris.setInhabitants(Arrays.asHashSet(someone1));
 		Bicycle bicycle1 = new Bicycle();
 		bicycle1.setColor(new Color(123456));
 		someone1.setVehicles(Arrays.asHashSet(bicycle1));
@@ -171,7 +171,7 @@ public class OneToManyResolverTest {
 		
 		Person someone2 = new Person(personIdProvider.giveNewIdentifier());
 		someone2.setName("dummy person 2");
-		lyon.setPersons(Arrays.asHashSet(someone2));
+		lyon.setInhabitants(Arrays.asHashSet(someone2));
 		Bicycle bicycle2 = new Bicycle();
 		bicycle2.setColor(new Color(654321));
 		someone2.setVehicles(Arrays.asHashSet(bicycle2));
@@ -202,7 +202,7 @@ public class OneToManyResolverTest {
 				.addProperty(City::getId)
 				.addProperty(City::getName)
 				.addProperty(City::getState)
-				.addProperty(City::getPersons, Person.class)
+				.addProperty(City::getInhabitants, Person.class)
 				.withPrinter(Person.class, personPrinter::toString)
 				.withPrinter(State.class, statePrinter::toString)
 				.withPrinter(AbstractIdentifier.class, Functions.chain(AbstractIdentifier::getDelegate, String::valueOf))

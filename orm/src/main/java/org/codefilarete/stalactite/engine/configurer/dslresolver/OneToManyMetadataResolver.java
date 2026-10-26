@@ -114,26 +114,26 @@ public class OneToManyMetadataResolver {
 		PropertyMutator<TRGT, SRC> reverseAccessPoint = oneToMany.giveReverseSetter();
 		if (oneToMany.isRelationOwnedByTarget()) {
 			// target owns the relation
-			// we don't create foreign key for table-per-class because source columns should reference different tables (the on per entity) which databases do not allow
-			boolean canCreateForeignKey = !source.isTablePerClass();
 			MappedByConfiguration<TRGT, SRC> mappedByConfiguration = oneToMany.getMappedByConfiguration();
+			KeyMapping<TRGTTABLE, SRCTABLE, SRCID> foreignKey;
+			OneToManyOwnedByTargetHelper<SRC, TRGT, SRCID, TRGTID, SRCTABLE, TRGTTABLE> helper = new OneToManyOwnedByTargetHelper<>();
+			// we don't create foreign key for table-per-class because source columns should reference different tables (one per entity) which databases do not allow
+			boolean canCreateForeignKey = !source.isTablePerClass() && !targetEntity.isTablePerClass();
 			if (canCreateForeignKey) {
-				OneToManyOwnedByTargetHelper<SRC, TRGT, SRCID, TRGTID, SRCTABLE, TRGTTABLE> helper = new OneToManyOwnedByTargetHelper<>();
-				KeyMapping<TRGTTABLE, SRCTABLE, SRCID> foreignKey;
+				foreignKey = helper.createForeignKeyColumns(mappedByConfiguration, source.getTable().getPrimaryKey(), targetEntity.getTable(), namingConfiguration.getJoinColumnNamingStrategy(), namingConfiguration.getForeignKeyNamingStrategy());
+			} else {
+				foreignKey = helper.createKeyMappingColumns(mappedByConfiguration, source.getTable().getPrimaryKey(), targetEntity.getTable(), namingConfiguration.getJoinColumnNamingStrategy());
 				if (targetEntity.isTablePerClass()) {
-					foreignKey = helper.createKeyMappingColumns(mappedByConfiguration, source.getTable().getPrimaryKey(), targetEntity.getTable(), namingConfiguration.getJoinColumnNamingStrategy());
+					// Adding the foreign key of the sub-entity to the target entity because we're in table-per-class polymorphism
 					((PolymorphicEntity<TRGT, TRGTID, TRGTTABLE>) targetEntity).getPolymorphism().getSubEntities().forEach(subEntity -> {
-						// Adding the foreign key of the sub-entity to the target entity because we're in table-per-class polymorphism
 						// Note that we don't reuse the foreign key created from the source table because it will share
 						// the constraint name which is not supported by all database vendors
 						helper.createForeignKeyColumns(mappedByConfiguration, source.getTable().getPrimaryKey(), (TRGTTABLE) subEntity.getTable(), namingConfiguration.getJoinColumnNamingStrategy(), namingConfiguration.getForeignKeyNamingStrategy());
 					});
-				} else {
-					foreignKey = helper.createForeignKeyColumns(mappedByConfiguration, source.getTable().getPrimaryKey(), targetEntity.getTable(), namingConfiguration.getJoinColumnNamingStrategy(), namingConfiguration.getForeignKeyNamingStrategy());
 				}
-				tablesJoin = new DirectRelationJoin<>(foreignKey.getReferencedKey(), foreignKey);
-			} // else: creating foreign key is not possible, nothing special to do
-			relationFixer = BeanRelationFixer.of(oneToMany.getCollectionAccessor(), collectionFactory, Objects.preventNull(reverseAccessPoint, (Mutator<TRGT, SRC>) NOOP_REVERSE_SETTER));
+				// No need of "if (sourceEntity.isTablePerClass())"  because the relation is owned by the target hence we don't need a foreign key on source side
+			}
+			tablesJoin = new DirectRelationJoin<>(foreignKey.getReferencedKey(), foreignKey);
 		} else {
 			// an association table is necessary to link source and target entities
 			// we don't create foreign key for table-per-class because source columns should reference different tables (the on per entity) which databases do not allow
@@ -146,8 +146,8 @@ public class OneToManyMetadataResolver {
 					namingConfiguration.getForeignKeyNamingStrategy(),
 					namingConfiguration.getIndexColumnNamingStrategy());
 			reverseAccessPoint = oneToMany.getReverseLink();
-			relationFixer = BeanRelationFixer.of(oneToMany.getCollectionAccessor(), collectionFactory, Objects.preventNull(reverseAccessPoint, (Mutator<TRGT, SRC>) NOOP_REVERSE_SETTER));
 		}
+		relationFixer = BeanRelationFixer.of(oneToMany.getCollectionAccessor(), collectionFactory, Objects.preventNull(reverseAccessPoint, (Mutator<TRGT, SRC>) NOOP_REVERSE_SETTER));
 		
 		if (oneToMany.isOrdered()) {
 			indexingColumn = oneToMany.getIndexingColumn();

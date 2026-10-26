@@ -108,7 +108,7 @@ class RelationsMetadataResolverTest {
 				entityBuilder(City.class, Identifier.LONG_TYPE)
 						.mapKey(City::getId, ALREADY_ASSIGNED)
 						.map(City::getName)
-						.mapOneToMany(City::getPersons, personBuilder);
+						.mapOneToMany(City::getInhabitants, personBuilder);
 
 		FluentEntityMappingBuilder<Country, Identifier<Long>> countryBuilder =
 				entityBuilder(Country.class, Identifier.LONG_TYPE)
@@ -318,7 +318,7 @@ class RelationsMetadataResolverTest {
 						.mapKey(City::getId, ALREADY_ASSIGNED)
 						.map(City::getName)
 						.mapOneToOne(City::getState, stateBuilder)
-						.mapOneToMany(City::getPersons, personBuilder);
+						.mapOneToMany(City::getInhabitants, personBuilder);
 		
 		// Country (future ancestor) has a one-to-many to City
 		FluentEntityMappingBuilder<Country, Identifier<Long>> countryBuilder =

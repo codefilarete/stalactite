@@ -784,9 +784,9 @@ class SingleTablePolymorphismReaderTest {
 			person1.setResidences(Arrays.asTreeSet(vehicleComparator, grenoble, paris));
 			person2.setResidences(Arrays.asTreeSet(vehicleComparator, lyon, paris));
 			
-			grenoble.setPersons(Arrays.asHashSet(person1));
-			lyon.setPersons(Arrays.asHashSet(person2));
-			paris.setPersons(Arrays.asHashSet(person1, person2));
+			grenoble.setInhabitants(Arrays.asHashSet(person1));
+			lyon.setInhabitants(Arrays.asHashSet(person2));
+			paris.setInhabitants(Arrays.asHashSet(person1, person2));
 			
 			personPersister.insert(person1, person2);
 			
@@ -876,9 +876,9 @@ class SingleTablePolymorphismReaderTest {
 			Collections.shuffle(cities2);
 			person2.setResidences(new KeepOrderSet<>(cities2));
 			
-			grenoble.setPersons(Arrays.asHashSet(person1));
-			lyon.setPersons(Arrays.asHashSet(person2));
-			paris.setPersons(Arrays.asHashSet(person1, person2));
+			grenoble.setInhabitants(Arrays.asHashSet(person1));
+			lyon.setInhabitants(Arrays.asHashSet(person2));
+			paris.setInhabitants(Arrays.asHashSet(person1, person2));
 			
 			personPersister.insert(person1, person2);
 			
@@ -965,9 +965,9 @@ class SingleTablePolymorphismReaderTest {
 			person1.setResidences(Arrays.asTreeSet(vehicleComparator, grenoble, paris));
 			person2.setResidences(Arrays.asTreeSet(vehicleComparator, lyon, paris));
 			
-			grenoble.setPersons(Arrays.asHashSet(person1));
-			lyon.setPersons(Arrays.asHashSet(person2));
-			paris.setPersons(Arrays.asHashSet(person1, person2));
+			grenoble.setInhabitants(Arrays.asHashSet(person1));
+			lyon.setInhabitants(Arrays.asHashSet(person2));
+			paris.setInhabitants(Arrays.asHashSet(person1, person2));
 			
 			personPersister.insert(person1, person2);
 			
@@ -1058,9 +1058,9 @@ class SingleTablePolymorphismReaderTest {
 			Collections.shuffle(cities2);
 			person2.setResidences(new KeepOrderSet<>(cities2));
 			
-			grenoble.setPersons(Arrays.asHashSet(person1));
-			lyon.setPersons(Arrays.asHashSet(person2));
-			paris.setPersons(Arrays.asHashSet(person1, person2));
+			grenoble.setInhabitants(Arrays.asHashSet(person1));
+			lyon.setInhabitants(Arrays.asHashSet(person2));
+			paris.setInhabitants(Arrays.asHashSet(person1, person2));
 			
 			personPersister.insert(person1, person2);
 			
