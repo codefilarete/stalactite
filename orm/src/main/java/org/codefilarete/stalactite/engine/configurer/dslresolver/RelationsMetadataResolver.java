@@ -3,7 +3,6 @@ package org.codefilarete.stalactite.engine.configurer.dslresolver;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
-import org.codefilarete.stalactite.engine.configurer.dslresolver.MetadataSolvingCache.EntitySource;
 import org.codefilarete.stalactite.sql.ConnectionConfiguration;
 import org.codefilarete.stalactite.sql.Dialect;
 import org.codefilarete.tool.collection.KeepOrderSet;
