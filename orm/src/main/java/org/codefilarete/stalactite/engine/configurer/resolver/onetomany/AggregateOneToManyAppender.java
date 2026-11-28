@@ -26,8 +26,8 @@ public class AggregateOneToManyAppender {
 	
 	public <SRC, SRCID, TRGT, TRGTID, S extends Collection<TRGT>, LEFTTABLE extends Table<LEFTTABLE>, RIGHTTABLE extends Table<RIGHTTABLE>>
 	GraftPoint append(ResolvedOneToManyRelation<SRC, TRGT, S, SRCID, TRGTID, LEFTTABLE, RIGHTTABLE> relation,
-	                  ConfiguredEntityReader<SRC, SRCID, LEFTTABLE> sourcePersister,
-	                  ConfiguredEntityReader<TRGT, TRGTID, RIGHTTABLE> targetPersister,
+	                  ConfiguredEntityReader<SRC, SRCID, LEFTTABLE> sourceReader,
+	                  ConfiguredEntityReader<TRGT, TRGTID, RIGHTTABLE> targetReader,
 	                  String mountPoint,
 	                  EntityJoinTree<SRC, SRCID> aggregateTree,
 	                  Dialect dialect,
@@ -37,20 +37,20 @@ public class AggregateOneToManyAppender {
 		GraftPoint result;
 		if (relation.isOwnedByTarget()) {
 			if (relation.isOrdered()) {
-				result = indexedMappedAssociationGrafter.append(relation, sourcePersister, targetPersister, mountPoint, aggregateTree);
+				result = indexedMappedAssociationGrafter.append(relation, sourceReader, targetReader, mountPoint, aggregateTree);
 			} else {
-				result = mappedAssociationGrafter.append(relation, sourcePersister, targetPersister, mountPoint, aggregateTree);
+				result = mappedAssociationGrafter.append(relation, sourceReader, targetReader, mountPoint, aggregateTree);
 			}
 		} else {
 			if (relation.isOrdered()) {
-				result = indexedAssociationTableGrafter.append(relation, sourcePersister, targetPersister, mountPoint, aggregateTree, dialect, connectionProvider);
+				result = indexedAssociationTableGrafter.append(relation, sourceReader, targetReader, mountPoint, aggregateTree, dialect, connectionProvider);
 			} else {
-				result = associationTableGrafter.append(relation, sourcePersister, targetPersister, mountPoint, aggregateTree, dialect, connectionProvider);
+				result = associationTableGrafter.append(relation, sourceReader, targetReader, mountPoint, aggregateTree, dialect, connectionProvider);
 			}
 		}
 		
-		SelectListener<TRGT, TRGTID> targetSelectListener = targetPersister.getSelectListener();
-		sourcePersister.addSelectListener(new SelectListener<SRC, SRCID>() {
+		SelectListener<TRGT, TRGTID> targetSelectListener = targetReader.getSelectListener();
+		sourceReader.addSelectListener(new SelectListener<SRC, SRCID>() {
 			@Override
 			public void beforeSelect(Iterable<SRCID> ids) {
 				// since ids are not those of its entities, we should not pass them as argument, this will only initialize things if needed

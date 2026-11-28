@@ -51,10 +51,8 @@ import org.codefilarete.stalactite.engine.runtime.ConfiguredEntityReader;
 import org.codefilarete.stalactite.engine.runtime.ConfiguredPersister;
 import org.codefilarete.stalactite.engine.runtime.ConfiguredRelationalPersister;
 import org.codefilarete.stalactite.engine.runtime.load.EntityJoinTree;
-import org.codefilarete.stalactite.mapping.EntityMapping;
 import org.codefilarete.stalactite.sql.ddl.structure.Table;
 import org.codefilarete.tool.Duo;
-import org.codefilarete.tool.collection.Iterables;
 
 import static org.codefilarete.stalactite.engine.runtime.load.EntityJoinTree.ROOT_JOIN_NAME;
 
@@ -83,7 +81,7 @@ public class AggregateResolver {
 	/** Registry in which built persisters are published so they become available for external lookup. */
 	private final PersisterRegistry persisterRegistry;
 	/** Builds the structural "bones" of an entity (identifier, properties, inheritance, extra tables) without relations. */
-	private final SkeletonAggregateResolver skeletonAggregateResolver;
+	private final EntitySkeletonResolver entitySkeletonResolver;
 	/** Grafts one-to-one relations onto the aggregate persister. */
 	private final AggregateOneToOneAppender oneToOneAppender;
 	/** Grafts one-to-many relations onto the aggregate persister. */
@@ -125,7 +123,7 @@ public class AggregateResolver {
 		this.persistenceContext = persistenceContext;
 		this.aggregateMetadataResolver = new AggregateMetadataResolver(persistenceContext.getDialect(), persistenceContext.getConnectionConfiguration());
 		this.persisterRegistry = persisterRegistry;
-		this.skeletonAggregateResolver = new SkeletonAggregateResolver(persistenceContext);
+		this.entitySkeletonResolver = new EntitySkeletonResolver(persistenceContext);
 		this.oneToOneAppender = new AggregateOneToOneAppender();
 		this.oneToManyAppender = new AggregateOneToManyAppender();
 		this.manyToManyAppender = new AggregateManyToManyAppender();
@@ -133,7 +131,6 @@ public class AggregateResolver {
 		this.elementCollectionAppender = new AggregateElementCollectionAppender();
 		this.mapAppender = new AggregateMapAppender();
 		
-		EntitySkeletonResolver entitySkeletonResolver = new EntitySkeletonResolver(persistenceContext);
 		this.oneToOneResolver = new OneToOneResolver(entitySkeletonResolver);
 		this.oneToManyResolver = new OneToManyResolver(entitySkeletonResolver, persistenceContext.getDialect(), persistenceContext.getConnectionConfiguration());
 		this.manyToManyResolver = new ManyToManyResolver(entitySkeletonResolver, persistenceContext.getDialect(), persistenceContext.getConnectionConfiguration());
@@ -236,30 +233,6 @@ public class AggregateResolver {
 	
 	private <C, I> ConfiguredPersister<C, I> wrapToConfiguredPersister(DelegatingReadWriteEntityExecutor<C, I> almostResult, Set<? extends Table<?>> tables) {
 		return new DelegatingConfiguredPersister<>(almostResult, tables);
-	}
-	
-	/**
-	 * Builds the entity readers required by a polymorphic aggregate reader: one reader for the root/parent mapping,
-	 * and one reader per sub-entity type, both created from the mappings exposed by the given polymorphism writer.
-	 * This factorizes the identical reader-building logic shared by table-per-class, join-table and single-table
-	 * polymorphism resolution.
-	 * 
-	 * @param rootWriter the writer holding the root entity mapping
-	 * @param subEntitiesPersisters the writers of each sub-entity, keyed by their persisted class
-	 * @return a {@link Duo} composed of the root entity reader and the sub-entity readers per class
-	 */
-	private <C, I, T extends Table<T>, SUBENTITY extends C>
-	Duo<EntityReader<C, I, T>, Map<Class<? extends C>, EntityReader<? extends C, I, ?>>> buildPolymorphismReaders(
-			EntityWriteExecutor<C, I> rootWriter,
-			Map<Class<SUBENTITY>, ? extends EntityWriteExecutor<SUBENTITY, I>> subEntitiesPersisters) {
-		EntityReader<C, I, T> reader = new EntityReader<>(rootWriter.<T>getMapping(),
-				persistenceContext.getConnectionProvider(),
-				persistenceContext.getDialect());
-		
-		Set<EntityMapping<SUBENTITY, I, T>> subEntitiesMappings = Iterables.collect(subEntitiesPersisters.entrySet(), entry -> entry.getValue().getMapping(), HashSet::new);
-		Map<Class<? extends C>, EntityReader<? extends C, I, ?>> subReaderPerEntityType = Iterables.map(subEntitiesMappings, EntityMapping::getClassToPersist,
-				mapping -> new EntityReader<>(mapping, persistenceContext.getConnectionProvider(), persistenceContext.getDialect()));
-		return new Duo<>(reader, subReaderPerEntityType);
 	}
 	
 	/**
@@ -384,13 +357,13 @@ public class AggregateResolver {
 	
 	<SRC, SRCID, TRGT, TRGTID, S extends Collection<TRGT>, LEFTTABLE extends Table<LEFTTABLE>, RIGHTTABLE extends Table<RIGHTTABLE>, JOINID>
 	void composeLoadTree(AbstractEntity<SRC, SRCID, LEFTTABLE> rootEntity,
-	                     ConfiguredEntityReader<SRC, SRCID, LEFTTABLE> aggregatePersister,
+	                     ConfiguredEntityReader<SRC, SRCID, LEFTTABLE> aggregateReader,
 	                     Map<MappingJoin<?, ?, ?>, Object> createdPersisters) {
 		
 		Queue<GraftPoint<?, ?, ?, ?, ?>> relationStack = new ArrayDeque<>();
-		relationStack.add(new GraftPoint<>(rootEntity, aggregatePersister, ROOT_JOIN_NAME, aggregatePersister.getEntityJoinTree()));
+		relationStack.add(new GraftPoint<>(rootEntity, aggregateReader, ROOT_JOIN_NAME, aggregateReader.getEntityJoinTree()));
 		new SkeletonAggregateAppender()
-				.appendInheritance((CreatedPersisterCollector<SRC, SRCID>) createdPersisters.get(null), aggregatePersister.getEntityJoinTree());
+				.appendInheritance((CreatedPersisterCollector<SRC, SRCID>) createdPersisters.get(null), aggregateReader.getEntityJoinTree());
 		
 		while (!relationStack.isEmpty()) {
 			GraftPoint<SRC, SRCID, LEFTTABLE, SRC, SRCID> assemblyPawn = (GraftPoint<SRC, SRCID, LEFTTABLE, SRC, SRCID>) relationStack.poll();
@@ -409,7 +382,7 @@ public class AggregateResolver {
 									assemblyPawn.getAggregateTree());
 							
 							new SkeletonAggregateAppender()
-									.appendInheritance(localCreatedPersistor, aggregatePersister.getEntityJoinTree());
+									.appendInheritance(localCreatedPersistor, aggregateReader.getEntityJoinTree());
 							
 							relationStack.add(graftPoint);
 						}
@@ -427,7 +400,7 @@ public class AggregateResolver {
 									persistenceContext.getConnectionProvider());
 							
 							new SkeletonAggregateAppender()
-									.appendInheritance(localCreatedPersistor, aggregatePersister.getEntityJoinTree());
+									.appendInheritance(localCreatedPersistor, aggregateReader.getEntityJoinTree());
 							
 							relationStack.add(graftPoint);
 						}
@@ -444,7 +417,7 @@ public class AggregateResolver {
 									persistenceContext.getDialect(),
 									persistenceContext.getConnectionProvider());
 							new SkeletonAggregateAppender()
-									.appendInheritance(localCreatedPersistor, aggregatePersister.getEntityJoinTree());
+									.appendInheritance(localCreatedPersistor, aggregateReader.getEntityJoinTree());
 							
 							relationStack.add(graftPoint);
 						}
@@ -459,7 +432,7 @@ public class AggregateResolver {
 									assemblyPawn.getParentJoinPoint(),
 									assemblyPawn.getAggregateTree());
 							new SkeletonAggregateAppender()
-									.appendInheritance(localCreatedPersistor, aggregatePersister.getEntityJoinTree());
+									.appendInheritance(localCreatedPersistor, aggregateReader.getEntityJoinTree());
 							relationStack.add(graftPoint);
 						}
 						if (relationPawn instanceof ResolvedElementCollectionRelation) {
