@@ -8,12 +8,11 @@ import java.util.function.Function;
 import org.codefilarete.stalactite.engine.runtime.load.EntityJoinTree;
 import org.codefilarete.stalactite.engine.runtime.query.EntityQueryCriteriaSupport;
 import org.codefilarete.stalactite.query.api.CriteriaChain;
+import org.codefilarete.stalactite.query.api.Selectable;
 import org.codefilarete.stalactite.query.model.Limit;
 import org.codefilarete.stalactite.query.model.OrderBy;
 import org.codefilarete.stalactite.query.model.Select;
-import org.codefilarete.stalactite.query.api.Selectable;
 import org.codefilarete.stalactite.sql.result.Accumulator;
-import org.codefilarete.stalactite.sql.statement.SQLOperation.SQLOperationListener;
 
 /**
  * Contract that defines the methods to load an entity graph conditionally on some property criteria coming
@@ -66,6 +65,4 @@ public interface EntityFinder<C, I> {
 	EntityJoinTree<C, I> getEntityJoinTree();
 	
 	EntityQueryCriteriaSupport<C, I> newCriteriaSupport();
-	
-	void setOperationListener(SQLOperationListener<?> operationListener);
 }

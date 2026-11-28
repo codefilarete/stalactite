@@ -1,39 +1,41 @@
 package org.codefilarete.stalactite.engine;
 
-import javax.sql.DataSource;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import javax.sql.DataSource;
 
 import org.apache.commons.lang3.builder.ToStringBuilder;
 import org.apache.commons.lang3.builder.ToStringStyle;
+import org.codefilarete.reflection.MethodReferenceDispatcher;
 import org.codefilarete.stalactite.dsl.FluentMappings;
-import org.codefilarete.stalactite.dsl.property.CascadeOptions.RelationMode;
-import org.codefilarete.stalactite.dsl.idpolicy.IdentifierPolicy;
 import org.codefilarete.stalactite.dsl.entity.EntityMappingConfigurationProvider.EntityMappingConfigurationProviderHolder;
 import org.codefilarete.stalactite.dsl.entity.FluentEntityMappingBuilder;
+import org.codefilarete.stalactite.dsl.idpolicy.IdentifierPolicy;
+import org.codefilarete.stalactite.dsl.property.CascadeOptions.RelationMode;
 import org.codefilarete.stalactite.engine.listener.SelectListener;
 import org.codefilarete.stalactite.engine.model.book.Author;
 import org.codefilarete.stalactite.engine.model.book.Book;
-import org.codefilarete.stalactite.engine.runtime.PersisterWrapper;
-import org.codefilarete.stalactite.engine.runtime.SimpleRelationalEntityPersister;
 import org.codefilarete.stalactite.id.Identified;
 import org.codefilarete.stalactite.id.Identifier;
 import org.codefilarete.stalactite.id.PersistableIdentifier;
 import org.codefilarete.stalactite.id.PersistedIdentifier;
+import org.codefilarete.stalactite.sql.ConnectionProvider;
 import org.codefilarete.stalactite.sql.Dialect;
-import org.codefilarete.stalactite.sql.hsqldb.HSQLDBDialectBuilder;
 import org.codefilarete.stalactite.sql.ddl.DDLDeployer;
 import org.codefilarete.stalactite.sql.ddl.structure.Column;
 import org.codefilarete.stalactite.sql.ddl.structure.Table;
+import org.codefilarete.stalactite.sql.hsqldb.HSQLDBDialectBuilder;
+import org.codefilarete.stalactite.sql.hsqldb.test.HSQLDBInMemoryDataSource;
 import org.codefilarete.stalactite.sql.result.Accumulators;
+import org.codefilarete.stalactite.sql.statement.ReadOperation;
+import org.codefilarete.stalactite.sql.statement.ReadOperationFactory;
 import org.codefilarete.stalactite.sql.statement.SQLOperation.SQLOperationListener;
 import org.codefilarete.stalactite.sql.statement.SQLStatement;
 import org.codefilarete.stalactite.sql.statement.binder.DefaultParameterBinders;
-import org.codefilarete.stalactite.sql.hsqldb.test.HSQLDBInMemoryDataSource;
 import org.codefilarete.tool.collection.Arrays;
 import org.codefilarete.tool.collection.Iterables;
 import org.codefilarete.tool.collection.Maps;
@@ -61,16 +63,52 @@ public class FluentEntityMappingConfigurationSupportCycleTest {
 		DIALECT.getSqlTypeRegistry().put(Identifier.class, "int");
 	}
 	
+	private abstract class NestedTest {
+		
+		protected PersistenceContext persistenceContext;
+		
+		protected final List<Map<Integer, ?>> capturedValues = new ArrayList<>();
+		protected final List<String> capturedSQL = new ArrayList<>();
+		
+		protected void initPersistenceContext() {
+			capturedValues.clear();
+			capturedSQL.clear();
+			
+			// 1. we create a custom dialect to capture the SQL statements and values used in the operations
+			SQLOperationListener<Integer> operationListener = new SQLOperationListener<Integer>() {
+				@Override
+				public void onValuesSet(Map<Integer, ?> values) {
+					capturedValues.add(values);
+				}
+				
+				@Override
+				public void onExecute(SQLStatement<Integer> sqlStatement) {
+					capturedSQL.add(sqlStatement.getSQL());
+				}
+			};
+			
+			// 2. we pass it to the ReadOperationFactory by spying the dialect call
+			MethodReferenceDispatcher methodReferenceDispatcher = new MethodReferenceDispatcher();
+			Dialect dialect = methodReferenceDispatcher.redirect(Dialect::getReadOperationFactory, () -> new ReadOperationFactory() {
+						@Override
+						public <ParamType> ReadOperation<ParamType> createInstance(SQLStatement<ParamType> sqlGenerator, ConnectionProvider connectionProvider) {
+							ReadOperation<ParamType> readOperation = super.createInstance(sqlGenerator, connectionProvider);
+							readOperation.setListener((SQLOperationListener<ParamType>) operationListener);
+							return readOperation;
+						}
+					}).fallbackOn(DIALECT)
+					.build(Dialect.class);
+			
+			persistenceContext = new PersistenceContext(dataSource, dialect);
+		}
+	}
+	
 	@Nested
-	public class OneToOne {
-		
-		private PersistenceContext persistenceContext;
-		
+	public class OneToOne extends NestedTest {
 		
 		@BeforeEach
 		public void initTest() {
-			persistenceContext = new PersistenceContext(dataSource, DIALECT);
-			
+			initPersistenceContext();
 		}
 		
 		/**
@@ -599,16 +637,13 @@ public class FluentEntityMappingConfigurationSupportCycleTest {
 	}
 	
 	@Nested
-	public class OneToMany {
-		
-		private PersistenceContext persistenceContext;
+	public class OneToMany extends NestedTest{
 		
 		private FluentEntityMappingBuilder<Person, Identifier<Long>> personMappingConfiguration;
 		
 		@BeforeEach
-		public void initTest() {
-			persistenceContext = new PersistenceContext(dataSource, DIALECT);
-			
+		public void initPersistenceContext() {
+			super.initPersistenceContext();
 			personMappingConfiguration = FluentMappings.entityBuilder(Person.class, Identifier.LONG_TYPE)
 					.mapKey(Person::getId, ALREADY_ASSIGNED)
 					.map(Person::getName)
@@ -735,20 +770,6 @@ public class FluentEntityMappingConfigurationSupportCycleTest {
 			
 			personPersister.insert(johnDo);
 			
-			List<Map<Integer, ?>> capturedValues = new ArrayList<>();
-			List<String> capturedSQL = new ArrayList<>();
-			((SimpleRelationalEntityPersister) (((PersisterWrapper) personPersister).getDeepestDelegate())).getEntityFinder().setOperationListener(new SQLOperationListener<Integer>() {
-				@Override
-				public void onValuesSet(Map<Integer, ?> values) {
-					capturedValues.add(values);
-				}
-				
-				@Override
-				public void onExecute(SQLStatement<Integer> sqlStatement) {
-					capturedSQL.add(sqlStatement.getSQL());
-				}
-			});
-			
 			Person loadedPerson = personPersister.select(new PersistedIdentifier<>(42L));
 			
 			assertThat(johnDo.getChildren())
@@ -833,20 +854,6 @@ public class FluentEntityMappingConfigurationSupportCycleTest {
 			neighbour2.setDirectNeighbor(johnDo);
 			
 			personPersister.insert(johnDo);
-			
-			List<Map<Integer, ?>> capturedValues = new ArrayList<>();
-			List<String> capturedSQL = new ArrayList<>();
-			((SimpleRelationalEntityPersister) (((PersisterWrapper) personPersister).getDeepestDelegate())).getEntityFinder().setOperationListener(new SQLOperationListener<Integer>() {
-				@Override
-				public void onValuesSet(Map<Integer, ?> values) {
-					capturedValues.add(values);
-				}
-				
-				@Override
-				public void onExecute(SQLStatement<Integer> sqlStatement) {
-					capturedSQL.add(sqlStatement.getSQL());
-				}
-			});
 			
 			Person loadedPerson = personPersister.select(new PersistedIdentifier<>(42L));
 			
@@ -933,20 +940,6 @@ public class FluentEntityMappingConfigurationSupportCycleTest {
 			
 			personPersister.insert(johnDo);
 			
-			List<Map<Integer, ?>> capturedValues = new ArrayList<>();
-			List<String> capturedSQL = new ArrayList<>();
-			((SimpleRelationalEntityPersister) (((PersisterWrapper) personPersister).getDeepestDelegate())).getEntityFinder().setOperationListener(new SQLOperationListener<Integer>() {
-				@Override
-				public void onValuesSet(Map<Integer, ?> values) {
-					capturedValues.add(values);
-				}
-				
-				@Override
-				public void onExecute(SQLStatement<Integer> sqlStatement) {
-					capturedSQL.add(sqlStatement.getSQL());
-				}
-			});
-			
 			Person loadedPerson = personPersister.select(new PersistedIdentifier<>(42L));
 			
 			assertThat(johnDo.getChildren())
@@ -1032,20 +1025,6 @@ public class FluentEntityMappingConfigurationSupportCycleTest {
 			
 			personPersister.insert(johnDo);
 			
-			List<Map<Integer, ?>> capturedValues = new ArrayList<>();
-			List<String> capturedSQL = new ArrayList<>();
-			((SimpleRelationalEntityPersister) (((PersisterWrapper) personPersister).getDeepestDelegate())).getEntityFinder().setOperationListener(new SQLOperationListener<Integer>() {
-				@Override
-				public void onValuesSet(Map<Integer, ?> values) {
-					capturedValues.add(values);
-				}
-				
-				@Override
-				public void onExecute(SQLStatement<Integer> sqlStatement) {
-					capturedSQL.add(sqlStatement.getSQL());
-				}
-			});
-			
 			Person loadedPerson = personPersister.select(new PersistedIdentifier<>(42L));
 			
 			assertThat(johnDo.getChildren())
@@ -1091,16 +1070,13 @@ public class FluentEntityMappingConfigurationSupportCycleTest {
 	}
 	
 	@Nested
-	public class ManyToMany {
-		
-		private PersistenceContext persistenceContext;
+	public class ManyToMany extends NestedTest {
 		
 		private FluentEntityMappingBuilder<Person, Identifier<Long>> personMappingConfiguration;
 		
 		@BeforeEach
 		public void initTest() {
-			persistenceContext = new PersistenceContext(dataSource, DIALECT);
-			
+			super.initPersistenceContext();
 			personMappingConfiguration = FluentMappings.entityBuilder(Person.class, Identifier.LONG_TYPE)
 					.mapKey(Person::getId, ALREADY_ASSIGNED)
 					.map(Person::getName)
@@ -1190,20 +1166,6 @@ public class FluentEntityMappingConfigurationSupportCycleTest {
 			
 			personPersister.insert(johnDo);
 			
-			List<Map<Integer, ?>> capturedValues = new ArrayList<>();
-			List<String> capturedSQL = new ArrayList<>();
-			((SimpleRelationalEntityPersister) (((PersisterWrapper) personPersister).getDeepestDelegate())).getEntityFinder().setOperationListener(new SQLOperationListener<Integer>() {
-				@Override
-				public void onValuesSet(Map<Integer, ?> values) {
-					capturedValues.add(values);
-				}
-				
-				@Override
-				public void onExecute(SQLStatement<Integer> sqlStatement) {
-					capturedSQL.add(sqlStatement.getSQL());
-				}
-			});
-			
 			Person loadedPerson = personPersister.select(new PersistedIdentifier<>(42L));
 			
 			assertThat(johnDo.getChildren())
@@ -1284,20 +1246,6 @@ public class FluentEntityMappingConfigurationSupportCycleTest {
 			neighbour2.setDirectNeighbor(johnDo);
 			
 			personPersister.insert(johnDo);
-			
-			List<Map<Integer, ?>> capturedValues = new ArrayList<>();
-			List<String> capturedSQL = new ArrayList<>();
-			((SimpleRelationalEntityPersister) (((PersisterWrapper) personPersister).getDeepestDelegate())).getEntityFinder().setOperationListener(new SQLOperationListener<Integer>() {
-				@Override
-				public void onValuesSet(Map<Integer, ?> values) {
-					capturedValues.add(values);
-				}
-				
-				@Override
-				public void onExecute(SQLStatement<Integer> sqlStatement) {
-					capturedSQL.add(sqlStatement.getSQL());
-				}
-			});
 			
 			Person loadedPerson = personPersister.select(new PersistedIdentifier<>(42L));
 			

@@ -23,15 +23,15 @@ import org.codefilarete.stalactite.engine.runtime.query.EntityCriteriaSupport;
 import org.codefilarete.stalactite.engine.runtime.query.EntityQueryCriteriaSupport;
 import org.codefilarete.stalactite.query.ConfiguredEntityCriteria;
 import org.codefilarete.stalactite.query.EntityFinder;
-import org.codefilarete.stalactite.query.builder.QuerySQLBuilderFactory.QuerySQLBuilder;
 import org.codefilarete.stalactite.query.api.CriteriaChain;
+import org.codefilarete.stalactite.query.api.Selectable;
+import org.codefilarete.stalactite.query.builder.QuerySQLBuilderFactory.QuerySQLBuilder;
 import org.codefilarete.stalactite.query.model.GroupBy;
 import org.codefilarete.stalactite.query.model.Having;
 import org.codefilarete.stalactite.query.model.Limit;
 import org.codefilarete.stalactite.query.model.OrderBy;
 import org.codefilarete.stalactite.query.model.Query;
 import org.codefilarete.stalactite.query.model.Select;
-import org.codefilarete.stalactite.query.api.Selectable;
 import org.codefilarete.stalactite.query.model.Where;
 import org.codefilarete.stalactite.sql.ConnectionProvider;
 import org.codefilarete.stalactite.sql.Dialect;
@@ -43,7 +43,6 @@ import org.codefilarete.stalactite.sql.result.ColumnedRowIterator;
 import org.codefilarete.stalactite.sql.statement.PreparedSQL;
 import org.codefilarete.stalactite.sql.statement.ReadOperation;
 import org.codefilarete.stalactite.sql.statement.SQLExecutionException;
-import org.codefilarete.stalactite.sql.statement.SQLOperation.SQLOperationListener;
 import org.codefilarete.stalactite.sql.statement.SQLStatement;
 import org.codefilarete.stalactite.sql.statement.StringParamedSQL;
 import org.codefilarete.stalactite.sql.statement.binder.PreparedStatementWriter;
@@ -76,8 +75,6 @@ public class RelationalEntityFinder<C, I, T extends Table<T>> implements EntityF
 	private EntityTreeQuery<C> entityTreeQuery;
 	
 	private Query query;
-	
-	private SQLOperationListener<?> operationListener;
 	
 	public RelationalEntityFinder(EntityJoinTree<C, I> entityJoinTree,
 								  SelectExecutor<C, I> selectExecutor,
@@ -116,11 +113,6 @@ public class RelationalEntityFinder<C, I, T extends Table<T>> implements EntityF
 	private void buildQuery() {
 		entityTreeQuery = new EntityTreeQueryBuilder<>(this.entityJoinTree, dialect.getColumnBinderRegistry()).buildSelectQuery();
 		query = entityTreeQuery.getQuery();
-	}
-	
-	@Override
-	public void setOperationListener(SQLOperationListener<?> operationListener) {
-		this.operationListener = operationListener;
 	}
 	
 	@Override
@@ -304,7 +296,6 @@ public class RelationalEntityFinder<C, I, T extends Table<T>> implements EntityF
 		
 		protected <ParamType> Set<C> execute(SQLStatement<ParamType> query) {
 			try (ReadOperation<ParamType> readOperation = dialect.getReadOperationFactory().createInstance(query, connectionProvider)) {
-				readOperation.setListener((SQLOperationListener<ParamType>) operationListener);
 				// Note that setValues must be done after operationListener set
 				readOperation.setValues(query.getValues());
 				return transform(readOperation);

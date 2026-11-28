@@ -44,7 +44,6 @@ import org.codefilarete.stalactite.sql.result.ColumnedRowIterator;
 import org.codefilarete.stalactite.sql.statement.PreparedSQL;
 import org.codefilarete.stalactite.sql.statement.ReadOperation;
 import org.codefilarete.stalactite.sql.statement.SQLExecutionException;
-import org.codefilarete.stalactite.sql.statement.SQLOperation.SQLOperationListener;
 import org.codefilarete.stalactite.sql.statement.binder.ResultSetReader;
 import org.codefilarete.tool.Reflections;
 import org.codefilarete.tool.collection.Iterables;
@@ -71,8 +70,6 @@ public abstract class AbstractPolymorphicEntityFinder<C, I, T extends Table<T>> 
 	protected final boolean hasSubPolymorphicPersister;
 	private final AccessorChain<C, I> entityIdAccessor;
 	
-	private SQLOperationListener<?> operationListener;
-	
 	protected AbstractPolymorphicEntityFinder(
 			ConfiguredRelationalPersister<C, I, T> mainPersister,
 			Set<? extends ConfiguredEntityReader<? extends C, I, ?>> subPersisters,
@@ -94,11 +91,6 @@ public abstract class AbstractPolymorphicEntityFinder<C, I, T extends Table<T>> 
 		this.hasSubPolymorphicPersister = Iterables.find(subPersisters, subPersister -> subPersister instanceof AbstractPolymorphismPersister) != null;
 		AccessorWrapperIdAccessor<C, I> idAccessor = (AccessorWrapperIdAccessor<C, I>) mainReader.getMapping().getIdMapping().getIdAccessor();
 		this.entityIdAccessor = new AccessorChain<>(idAccessor.getIdAccessor());
-	}
-	
-	@Override
-	public void setOperationListener(SQLOperationListener<?> operationListener) {
-		this.operationListener = operationListener;
 	}
 	
 	public Set<C> select(Iterable<I> ids) {
@@ -184,7 +176,6 @@ public abstract class AbstractPolymorphicEntityFinder<C, I, T extends Table<T>> 
 		EntityTreeInflater<C> inflater = entityTreeQuery.getInflater();
 		PreparedSQL preparedSQL = sqlQueryBuilder.toPreparableSQL().toPreparedSQL(values);
 		try (ReadOperation<Integer> readOperation = dialect.getReadOperationFactory().createInstance(preparedSQL, connectionProvider)) {
-			readOperation.setListener((SQLOperationListener<Integer>) operationListener);
 			ResultSet resultSet = readOperation.execute();
 			// NB: we give the same ParametersBinders of those given at ColumnParameterizedSelect since the row iterator is expected to read column from it
 			Iterator<? extends ColumnedRow> rowIterator = new ColumnedRowIterator(resultSet, entityTreeQuery.getSelectParameterBinders(), entityTreeQuery.getColumnAliases());
