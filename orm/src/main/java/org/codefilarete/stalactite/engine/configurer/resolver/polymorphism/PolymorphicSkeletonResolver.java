@@ -14,7 +14,8 @@ import org.codefilarete.stalactite.engine.configurer.model.TablePerClassPolymorp
 import org.codefilarete.stalactite.engine.configurer.resolver.CreatedPersisterCollector;
 import org.codefilarete.stalactite.engine.configurer.resolver.DelegatingReadWriteEntityExecutor;
 import org.codefilarete.stalactite.engine.configurer.resolver.EntityReader;
-import org.codefilarete.stalactite.engine.configurer.resolver.SkeletonAggregateResolver;
+import org.codefilarete.stalactite.engine.configurer.resolver.base.EntitySkeletonResolver;
+import org.codefilarete.stalactite.engine.configurer.resolver.base.SkeletonAggregateResolver;
 import org.codefilarete.stalactite.engine.configurer.resolver.polymorphism.jointable.JoinTableResolver;
 import org.codefilarete.stalactite.engine.configurer.resolver.polymorphism.singletable.SingleTableResolver;
 import org.codefilarete.stalactite.engine.configurer.resolver.polymorphism.tableperclass.TablePerClassAppender;
@@ -32,6 +33,9 @@ import org.codefilarete.tool.collection.Iterables;
 /**
  * Creates a {@link EntityReadWriteExecutor} for a polymorphic entity.
  * Chooses the right resolver according to the polymorphism policy.
+ * User should not use this class directly, but rather {@link EntitySkeletonResolver} which will delegate to this class
+ * when needed.
+ * @author Guillaume Mary
  */
 public class PolymorphicSkeletonResolver {
 	
